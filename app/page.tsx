@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, BookOpen, CalendarDays, ChevronRight, Dices, ExternalLink, Heart, Home, LibraryBig, LoaderCircle, LockKeyhole, LogIn, LogOut, Search, Sparkles, Star, UserRound, UsersRound, X } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, BookOpen, CalendarDays, ChevronRight, Dices, ExternalLink, Eye, EyeOff, Heart, Home, LibraryBig, LoaderCircle, LockKeyhole, LogIn, LogOut, Search, Sparkles, Star, UserRound, UsersRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -318,6 +318,35 @@ function SectionHeading({ eyebrow, title, action }: { eyebrow?: string; title: s
 }
 function LoadingShelf() {
   return <div className="book-row" aria-label="Loading books">{[0, 1, 2, 3].map((item) => <div className="loading-book" key={item}><Skeleton className="loading-cover" /><Skeleton className="loading-line" /><Skeleton className="loading-line short" /></div>)}</div>;
+}
+
+function PasswordField({ label, value, onChange, disabled, autoComplete, placeholder }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  autoComplete: "new-password" | "current-password";
+  placeholder: string;
+}) {
+  const id = useId();
+  const [show, setShow] = useState(false);
+  // Passwords start masked, and submitting hides them even if the reader revealed them.
+  useEffect(() => { if (disabled) setShow(false); }, [disabled]);
+  const visible = show && !disabled;
+  const action = `${visible ? "Hide" : "Show"} ${label.toLowerCase()}`;
+  return <div className="grid gap-[0.4rem]">
+    <label htmlFor={id}><span>{label}</span></label>
+    <div className="relative">
+      <input id={id} type={visible ? "text" : "password"} disabled={disabled} value={value}
+        onChange={(event) => onChange(event.target.value)} autoComplete={autoComplete}
+        autoCapitalize="none" spellCheck={false} placeholder={placeholder} style={{ paddingRight: "3.4rem" }} />
+      <button type="button" disabled={disabled} aria-label={action} title={action} aria-controls={id}
+        onClick={() => setShow((current) => !current)}
+        className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#dccbbb] hover:text-[#f6efe6] focus-visible:ring-2 focus-visible:ring-[#d9a45f] disabled:opacity-50">
+        {visible ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
+      </button>
+    </div>
+  </div>;
 }
 
 export default function BlkShelfApp() {
@@ -1017,8 +1046,8 @@ export default function BlkShelfApp() {
         <form className="auth-form" onSubmit={submitAuth}>
           {authMode === "signup" ? <label><span>Name</span><input value={authName} onChange={(event) => setAuthName(event.target.value)} autoComplete="name" placeholder="Your name" /></label> : null}
           {authMode !== "reset" ? <label><span>Email</span><input type="email" disabled={resendBusy || authBusy} value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} autoComplete="email" placeholder="reader@email.com" /></label> : null}
-          {authMode !== "forgot" ? <label><span>{authMode === "reset" ? "New password" : "Password"}</span><input type="password" disabled={authBusy} value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} autoComplete={authMode === "login" ? "current-password" : "new-password"} placeholder="At least 8 characters" /></label> : null}
-          {authMode === "reset" ? <label><span>Confirm new password</span><input type="password" disabled={authBusy} value={authConfirmPassword} onChange={(event) => setAuthConfirmPassword(event.target.value)} autoComplete="new-password" placeholder="Repeat your new password" /></label> : null}
+          {authMode !== "forgot" ? <PasswordField key={authMode} label={authMode === "reset" ? "New password" : "Password"} disabled={authBusy} value={authPassword} onChange={setAuthPassword} autoComplete={authMode === "login" ? "current-password" : "new-password"} placeholder="At least 8 characters" /> : null}
+          {authMode === "reset" ? <PasswordField label="Confirm new password" disabled={authBusy} value={authConfirmPassword} onChange={setAuthConfirmPassword} autoComplete="new-password" placeholder="Repeat your new password" /> : null}
           {authMode === "login" ? <button className="auth-resend-button" type="button" disabled={authBusy || resendBusy} onClick={() => { setAuthMode("forgot"); setAuthPassword(""); setAuthError(""); setAuthNotice(""); }}>Forgot password?</button> : null}
           {authError ? <p className="auth-message auth-error" role="alert">{authError}</p> : null}
           {authNotice ? <p className="auth-message auth-notice" role="status">{authNotice}</p> : null}
