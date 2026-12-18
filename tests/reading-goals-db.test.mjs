@@ -1,0 +1,60 @@
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import assert from "node:assert/strict";
+const read=name=>readFileSync(new URL("../supabase/"+name,import.meta.url),"utf8");
+test("reading goals migration tracks changes, retains prior dates, and gates shared aggregate data",async()=>{
+  const db=new PGlite();
+  try{
+    const alice="11111111-1111-4111-8111-111111111111",bob="22222222-2222-4222-8222-222222222222";
+    await db.exec(`create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key);
+      create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+      grant usage on schema auth to anon, authenticated; insert into auth.users values ('${alice}'),('${bob}');
+      create table public.public_library_books("Book_ID" text primary key,"Author_ID" text,"Author_Name" text);
+      insert into public.public_library_books values ('old','a','Author A'),('new','b','Author B'),('other','b','Author B');`);
+    await db.exec(read("reader-schema.sql"));await db.exec(read("shelfspace.sql"));
+    await db.query("insert into public.blk_shelf_reader_shelves(user_id,book_id,status) values ($1,'old','Finished')",[alice]);
+    await db.exec(read("reading-goals.sql"));await db.exec(read("reading-goals.sql"));
+    const login=async user=>{await db.exec("reset role");await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user||""]);await db.exec(user?"set role authenticated":"set role anon");};
+    await login(alice);
+    async function completion(id){return (await db.query("select completed_on::text as day from public.blk_shelf_reader_shelves where book_id=$1",[id])).rows[0]?.day;}
+    assert.equal(await completion("old"),null);
+    await db.query("select public.blk_shelf_set_book('old',null,true)");
+    assert.equal(await completion("old"),null);
+    await db.query("select public.blk_shelf_set_book('new','Finished',null)");
+    assert.ok(await completion("new"));
+    const year=(await db.query("select extract(year from current_date)::text as year")).rows[0].year;
+    const oldDate=year+"-01-01";
+    await db.query("update public.blk_shelf_reader_shelves set completed_on=$1 where book_id='new'",[oldDate]);
+    await db.query("select public.blk_shelf_set_book('new',null,true)");
+    assert.equal(await completion("new"),oldDate);
+    await db.query("select public.blk_shelf_set_book('other','Finished',null)");
+    await db.query("select public.blk_shelf_set_book('other','Reading',null)");
+    assert.equal(await completion("other"),null);
+    await db.query("insert into public.blk_shelf_reading_goals(user_id,monthly_books,yearly_books,shared) values ($1,4,20,false)",[alice]);
+    await db.query("select public.blk_space_save('reader_1','public',$1,0,false)",[JSON.stringify({name:"Reader",books:[],authors:[],quotes:[],extras:[]})]);
+    async function publicSummary(handle="reader_1",token=null){return (await db.query("select public.blk_shelf_shared_reading_goals($1,$2) as v",[handle,token])).rows[0].v;}
+    await login();
+    assert.equal(await publicSummary(),null);
+    await assert.rejects(db.query("select * from public.blk_shelf_reading_goals"),/permission denied/);
+    await login(bob);
+    assert.equal((await db.query("select * from public.blk_shelf_reading_goals")).rows.length,0);
+    await login(alice);
+    await db.query("update public.blk_shelf_reading_goals set shared=true");
+    await login();
+    const aggregate=await publicSummary();
+    assert.equal(aggregate.goals.yearlyBooks,20);
+    assert.equal(aggregate.yearlyBooks,1);
+    assert.deepEqual(aggregate.topAuthors,[{name:"Author A",count:1},{name:"Author B",count:1}]);
+    assert.equal(aggregate.completions,undefined);assert.equal(aggregate.user_id,undefined);
+    await login(alice);
+    const link=(await db.query("select public.blk_space_save('reader_1','link',$1,1,false) as v",[JSON.stringify({name:"Reader",books:[],authors:[],quotes:[],extras:[]})])).rows[0].v.token;
+    await login();
+    assert.equal(await publicSummary(),null);
+    assert.ok(await publicSummary(null,link));
+    await login(alice);
+    await db.query("update public.blk_shelf_reading_goals set shared=false");
+    await login();
+    assert.equal(await publicSummary(null,link),null);
+  }finally{await db.close();}
+});
