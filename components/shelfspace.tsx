@@ -5,9 +5,10 @@ import { ArrowUp, Check, ChevronRight, Copy, Heart, Music2, Pencil, Plus, Share2
 import { readerApi } from "@/lib/reader-api-client";
 import type { ReaderSession } from "@/lib/reader-auth";
 import { blank, palettes, patterns, fonts, music, linkFor, safeSettings, type Space, type Settings, type Owner, type Shared, type Mode } from "@/lib/shelfspace";
+import { ReadingGoals, SharedReadingGoals } from "./reading-goals";
 import "./shelfspace.css";
 
-type Title = {id:string; title:string; author:string; cover:string};
+type Title = {id:string; title:string; author:string; authorId?:string; cover:string};
 type Writer = {id:string; name:string; image:string};
 type Catalog = {
   books:Title[]; authors:Writer[]; saved:Record<string,string>;
@@ -131,6 +132,7 @@ export function SharedSpace({address,session,catalog,profile,loading,loadError}:
       !data || loading ? <p role="status">Opening profile…</p>:
       <>{loadError && <p>Some books may not be available right now.</p>}
         <SpaceCard profile={data} visitor catalog={catalog} common={shared}/>
+        <SharedReadingGoals address={address}/>
       </>}
     <button type="button" className="ss-btn ss-primary" onClick={profile}>Go to my profile <ChevronRight size={16}/></button>
   </section>;
@@ -324,5 +326,6 @@ export function MySpace({session,catalog}:{session:ReaderSession;catalog:Catalog
             <button className="ss-btn" type="button" onClick={()=>edit(true)}>Design my page <ChevronRight size={16}/></button>
           </div>}
       </>}
+    {!editing&&<ReadingGoals session={session} books={catalog.books} saved={catalog.saved}/>}
   </section>;
 }
