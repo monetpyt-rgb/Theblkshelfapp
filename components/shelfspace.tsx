@@ -16,7 +16,7 @@ type Catalog = {
 const api = "/api/shelfspace";
 const modes = { private:"Private", link:"Link only", public:"Public" };
 const errorText = (e:unknown) => e instanceof Error ? e.message : "Please try again.";
-const accents = { Espresso:"#f3c17c", Rosewood:"#ff9da7", Midnight:"#8ac6ff", Emerald:"#80dec6", Lavender:"#d6b1ff" };
+const accents: Record<string, string> = { Espresso:"#f3c17c", Rosewood:"#ff9da7", Midnight:"#8ac6ff", Emerald:"#80dec6", Lavender:"#d6b1ff", "Blush":"#ffc6dc", "Hot Pink":"#ff72c8", "Cherry":"#ff8c91", "Plum":"#df9bff", "Royal Blue":"#a7b8ff", "Teal":"#8ce9e9", "Sage":"#d0edbb", "Terracotta":"#ffb18c", "Butter Yellow":"#ffe599", "Onyx":"#e7e4e3" };
 
 function Song({url}:{url:string}) {
   const track = music(url);
@@ -50,7 +50,7 @@ export function SpaceCard({profile,catalog,visitor=false,preview=false,common=[]
   return <article className="ss-card" data-theme={c.theme} style={style}>
     <div className="ss-cover" data-pattern={c.pattern}>
       {c.banner && <img alt="" src={c.banner}/>}
-      <span className="ss-stamp">✦ &nbsp; THE BLK SHELF &nbsp; / &nbsp; SHELFSPACE</span>
+      <span className="ss-stamp">✦ &nbsp; THE BLK SHELF &nbsp; / &nbsp; MY SHELF</span>
     </div>
     <div className="ss-inner">
       <div className="ss-avatar">{c.avatar ? <img alt="" src={c.avatar}/> : <span>{Array.from(c.name.trim()||"R")[0].toUpperCase()}</span>}</div>
@@ -93,7 +93,7 @@ function Share({url}:{url:string}) {
   async function share(copy:boolean) {
     say("");
     try {
-      if (!copy && navigator.share) await navigator.share({title:"My ShelfSpace • The BLK Shelf",url});
+      if (!copy && navigator.share) await navigator.share({title:"My Shelf • The BLK Shelf",url});
       else { await navigator.clipboard.writeText(url); say("Link copied."); }
     } catch(e) {
       if (!(e instanceof Error && e.name==="AbortError")) say("Select and copy your link below.");
@@ -128,7 +128,7 @@ export function SharedSpace({address,session,catalog,profile,loading,loadError}:
   const shared = mine && data && mine.handle!==data.handle ? data.card.books.filter(id=>mine.card.books.includes(id)) : [];
   return <section className="ss ss-public">
     {error?<p role="alert">{error} <button className="ss-btn" onClick={()=>retry(v=>v+1)}>Try again</button></p>:
-      !data || loading ? <p role="status">Opening ShelfSpace…</p>:
+      !data || loading ? <p role="status">Opening profile…</p>:
       <>{loadError && <p>Some books may not be available right now.</p>}
         <SpaceCard profile={data} visitor catalog={catalog} common={shared}/>
       </>}
@@ -206,7 +206,7 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
       done(result);
     } catch(e){show(errorText(e));}finally{setBusy(false);}
   }
-  const heading=preview?"Visitor preview":"Design your ShelfSpace";
+  const heading=preview?"Visitor preview":"Design My Shelf";
   return <div className="ss-edit">
     <h2>{heading}</h2>
     {preview && <p>Preview only. Links and shelf actions are disabled until you leave the editor.</p>}
@@ -222,11 +222,18 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
           {textField("genres","Favorite genres, separated by commas",100,"Romance, Fantasy")}
         </section>
         <details open className="ss-box"><summary>Make it yours</summary>
-          <div className="ss-swatches">{palettes.map(t=><button type="button" aria-pressed={c.theme===t} key={t} onClick={()=>edit({theme:t})}><i style={{background:accents[t]}}/>{t}</button>)}</div>
+          <div className="ss-caption">Profile color</div>
+          <div className="ss-swatches" role="group" aria-label="Profile color">{palettes.map(t=><button type="button" aria-pressed={c.theme===t} key={t} onClick={()=>edit({theme:t})}><i style={{background:accents[t]}}/>{t}</button>)}</div>
           <div className="ss-pair">
             <label>Lettering<select value={c.font} onChange={e=>edit({font:e.target.value as Space["font"]})}>{fonts.map(f=><option key={f}>{f}</option>)}</select></label>
             <label>Banner pattern<select value={c.pattern} onChange={e=>edit({pattern:e.target.value as Space["pattern"]})}>{patterns.map(p=><option key={p}>{p}</option>)}</select></label>
           </div>
+          <div className="ss-card ss-appearance-preview" data-theme={c.theme} style={{"--ss-accent":accents[c.theme]} as CSSProperties}>
+            <div className="ss-cover" data-pattern={c.pattern} aria-label={c.theme+" / "+c.pattern+" banner preview"}>
+              <span className="ss-stamp">BANNER PREVIEW</span>
+            </div>
+          </div>
+          {c.banner && <small>Your custom banner is displayed on your profile instead of the selected pattern. Remove it to use the pattern.</small>}
           {(["avatar","banner"] as const).map(k=><div key={k}>
             <label>{k==="avatar"?"Profile picture":"Custom banner"}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{
               const file=e.target.files?.[0]; if(file)void choose(file,k); e.target.value="";
@@ -263,7 +270,7 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
         </details>
       </fieldset>
       <fieldset className="ss-box" disabled={busy}>
-        <label>Who can see your ShelfSpace?
+        <label>Who can see your profile?
           <select value={draft.visibility} onChange={e=>update({...draft,visibility:e.target.value as Mode})}>
             {Object.entries(modes).map(([value,label])=><option key={value} value={value}>{label}</option>)}
           </select>
@@ -297,16 +304,16 @@ export function MySpace({session,catalog}:{session:ReaderSession;catalog:Catalog
     return ()=>{active=false;};
   },[session.user.id,revision]);
   const url=data && typeof window!=="undefined" ? linkFor(data,window.location.origin) : "";
-  return <section className="ss" aria-label="My ShelfSpace">
+  return <section className="ss" aria-label="My Shelf">
     {error ? <p role="alert">{error} <button type="button" className="ss-btn" onClick={()=>retry(v=>v+1)}>Try again</button></p>:
-      data===undefined?<p role="status">Opening ShelfSpace…</p>:
+      data===undefined?<p role="status">Opening profile…</p>:
       editing?<Editor original={data} catalog={catalog} session={session} cancel={()=>edit(false)} done={v=>{
         setData(v);edit(false);notify(v.visibility==="private"?"Saved privately.":"Saved. Your link is ready.");
         window.scrollTo({top:0,behavior:"instant"});
       }}/>:
       <>
         <div className="ss-heading"><div><p className="eyebrow">{data?modes[data.visibility]:"Private by default"}</p>
-          <h2>My ShelfSpace</h2></div>
+          <h2>My Shelf</h2></div>
           <button className="ss-btn ss-primary" type="button" onClick={()=>{notify("");edit(true);}}><Pencil size={15}/>{data?"Edit":"Create"}</button>
         </div>
         {notice && <p role="status">{notice}</p>}
