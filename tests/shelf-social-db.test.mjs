@@ -30,6 +30,15 @@ test('Cousins privacy, duplicate handles, public review links and requests',asyn
  await rpc("public.blk_shelf_set_review('book',5,'Great')");
  await login(a);await rpc("public.blk_shelf_set_review('book',5,'Excellent')");await rpc("public.blk_shelf_set_book('book','Reading',false)");assert.deepEqual(await stats(),{kin:0,books:1,reviews:1,mutual:null});
  await login();const reviews=await rpc("public.blk_shelf_book_reviews('book',0)");assert.deepEqual(reviews.reviews.map(r=>r.profileHandle).sort(),['alice',null]);
+ await db.exec('reset role');await db.exec(sql('reader-review-reactions.sql'));await db.exec(sql('reader-review-reactions.sql'));
+ await login();assert.deepEqual((await rpc("public.blk_shelf_book_reviews('book',0)")).reactions,{couldHaveBeenBetter:0,likedIt:0,loveIt:2});
+ await login(a);await assert.rejects(rpc("public.blk_shelf_set_review('book',3,'')"),/blk_shelf_low_rating_review/);
+ await rpc("public.blk_shelf_set_review('book',3,'The pacing was slow. I wanted a stronger ending.')");
+ await login(b);await rpc("public.blk_shelf_set_review('book',4,'')");
+ await login();const reactionTotals=await rpc("public.blk_shelf_book_reviews('book',0)");
+ assert.deepEqual(reactionTotals.reactions,{couldHaveBeenBetter:1,likedIt:1,loveIt:0});assert.equal(reactionTotals.count,2);
+ assert.deepEqual((await rpc("public.blk_shelf_book_reviews('book',50)")).reactions,reactionTotals.reactions);
+
  await login(a);await save('alice','private','Alice',1);await login(b);assert.equal(await lookup('alice'),null);
  assert.equal((await rpc('public.blk_cousins_list()')).mine[0].accepted,false);
  await login();assert.ok((await rpc("public.blk_shelf_book_reviews('book',0)")).reviews.every(r=>r.profileHandle===null));
