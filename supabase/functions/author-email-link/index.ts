@@ -71,7 +71,10 @@ Deno.serve(async req=>{
       if(!emailPattern.test(email)||email.length>254)return json({error:"Enter a valid email address."},400);
       if(!SMTP_READY&&!RESEND_READY)return json({error:"Author verification email delivery isn't configured yet. Please contact The BLK Shelf team."},503);
       const id=crypto.randomUUID(), code=createCode();
-      const state=await rpc("begin",{p_reader:user.id,p_email:email,p_id:id,p_hash:await digest(id,code)});
+      const target=typeof body.author_id==="string"?body.author_id.trim():"";
+      if(body.author_id!==undefined&&(!target||target.length>300))return json({error:"Choose an approved author profile."},400);
+      const params={p_reader:user.id,p_email:email,p_id:id,p_hash:await digest(id,code)};
+      const state=target?await rpc("begin_for",{...params,p_author:target}):await rpc("begin",params);
       if(state==="rate_limited")return json({error:"Please wait at least a minute before requesting another code. Only three requests are allowed per hour."},429);
       if(state==="already_linked")return json({error:"This account already has an Author Shelf."},409);
       if(state!=="not_eligible"&&state!=="send")return json({error:"Unable to request verification."},400);
@@ -83,7 +86,7 @@ Deno.serve(async req=>{
           return json({error:"Email delivery is temporarily unavailable. Please try again later."},503);
         }
       }
-      return json({challenge:id,message:"If this email belongs to a uniquely approved author, a code will arrive shortly."});
+      return json({challenge:id,message:"If the approved author record matches this email, a code will arrive shortly."});
     }
     if(body.action==="verify"){
       if(typeof body.challenge!=="string"||!challengePattern.test(body.challenge)||typeof body.code!=="string"||!/^\d{6}$/.test(body.code))return json({error:"Enter the six-digit code."},400);
@@ -92,7 +95,7 @@ Deno.serve(async req=>{
       if(state==="linked")return json({linked:true});
       if(state==="incorrect")return json({error:"That code is incorrect. Check your email and try again."},400);
       if(state==="expired")return json({error:"That code has expired or reached its attempt limit. Request a new code."},400);
-      if(state==="review_required")return json({error:"This author shelf has existing private data. Contact The BLK Shelf team to securely move it."},409);
+      if(state==="review_required")return json({error:"This author profile is linked to another account. Contact The BLK Shelf team for a secure ownership review."},409);
       if(state==="already_linked")return json({error:"Your account is already linked to an author."},409);
       return json({error:"This author record cannot be linked. Contact The BLK Shelf team."},400);
     }
