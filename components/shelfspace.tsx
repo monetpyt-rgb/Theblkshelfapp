@@ -1,0 +1,321 @@
+"use client";
+
+import { useEffect, useState, type CSSProperties } from "react";
+import { ArrowUp, Check, ChevronRight, Copy, Heart, Music2, Pencil, Plus, Share2, X } from "lucide-react";
+import { readerApi } from "@/lib/reader-api-client";
+import type { ReaderSession } from "@/lib/reader-auth";
+import { blank, palettes, patterns, fonts, music, linkFor, safeSettings, type Space, type Settings, type Owner, type Shared, type Mode } from "@/lib/shelfspace";
+import "./shelfspace.css";
+
+type Title = {id:string; title:string; author:string; cover:string};
+type Writer = {id:string; name:string; image:string};
+type Catalog = {
+  books:Title[]; authors:Writer[]; saved:Record<string,string>;
+  onBook:(id:string)=>void; onAuthor:(id:string)=>void; want:(id:string)=>void;
+};
+const api = "/api/shelfspace";
+const modes = { private:"Private", link:"Link only", public:"Public" };
+const errorText = (e:unknown) => e instanceof Error ? e.message : "Please try again.";
+const accents = { Espresso:"#f3c17c", Rosewood:"#ff9da7", Midnight:"#8ac6ff", Emerald:"#80dec6", Lavender:"#d6b1ff" };
+
+function Song({url}:{url:string}) {
+  const track = music(url);
+  const [play,setPlay] = useState(false);
+  if (!track) return null;
+  return <div className="ss-song">
+    {!play ? <button type="button" onClick={()=>setPlay(true)}><Music2 size={19}/><span>My profile song<small>{track.service}</small></span><b>▶ Load player</b></button>
+      : <><iframe title={track.service+" song player"} height={track.service === "Spotify" ? 80 : 175}
+          referrerPolicy="no-referrer" src={track.embed} allow="encrypted-media; fullscreen; picture-in-picture" />
+        <a href={track.href} target="_blank" rel="noopener noreferrer">Listen on {track.service} ↗</a></>}
+  </div>;
+}
+export function SpaceCard({profile,catalog,visitor=false,preview=false,common=[]}:{
+  profile:Shared; catalog:Catalog; visitor?:boolean; preview?:boolean; common?:string[];
+}) {
+  const {handle,card:c}=profile;
+  const [quote,setQuote]=useState(0);
+  const quotes=c.quotes.filter(q=>q.text.trim());
+  const spot=quote % Math.max(1,quotes.length);
+  const findBook=(id:string)=>catalog.books.find(b=>b.id===id);
+  const now=findBook(c.now);
+  const font=c.font==="Editorial"?"Georgia,serif":c.font==="Modern"?"system-ui,sans-serif":"'Courier New', monospace";
+  const style = {"--ss-accent":accents[c.theme],"--ss-face":font} as CSSProperties;
+  function save(b:Title) {
+    if (!visitor) return null;
+    const status=catalog.saved[b.id];
+    return <button type="button" className="ss-save" disabled={!!status} onClick={()=>catalog.want(b.id)}
+      aria-label={(status?"On your shelf: ":"Add to Want to Read: ")+b.title}>{status?<Check size={14}/>:<Plus size={14}/>}
+      {status === "Finished" ? "Read" : status || "Want to Read"}</button>;
+  }
+  return <article className="ss-card" data-theme={c.theme} style={style}>
+    <div className="ss-cover" data-pattern={c.pattern}>
+      {c.banner && <img alt="" src={c.banner}/>}
+      <span className="ss-stamp">✦ &nbsp; THE BLK SHELF &nbsp; / &nbsp; SHELFSPACE</span>
+    </div>
+    <div className="ss-inner">
+      <div className="ss-avatar">{c.avatar ? <img alt="" src={c.avatar}/> : <span>{Array.from(c.name.trim()||"R")[0].toUpperCase()}</span>}</div>
+      {c.mood && <div className="ss-mood">✦ &nbsp;{c.mood}</div>}
+      <h2>{c.name||"Your name"}</h2><div className="ss-handle">@{handle||"yourhandle"}</div>
+      {c.bio && <p className="ss-bio">{c.bio}</p>}
+      <div className="ss-tags">{c.genres.split(",").map(s=>s.trim()).filter(Boolean).slice(0,8).map((g,i)=><span key={i}>{g}</span>)}</div>
+      {c.song && <Song key={c.song} url={c.song}/>}
+      {now && <section className="ss-now"><button type="button" disabled={preview} onClick={()=>catalog.onBook(now.id)}>
+        <img src={now.cover} alt=""/><span><small>Currently reading</small><strong>{now.title}</strong>{now.author}</span><ChevronRight size={18}/>
+      </button>{save(now)}</section>}
+      {common.length>0 && <p className="ss-match"><Heart size={16} fill="currentColor"/> You share {common.length} Top 5 {common.length===1?"pick":"picks"}!</p>}
+      {c.books.length>0 && <section><h3>{c.booksTitle||blank.booksTitle}</h3>
+        <div className="ss-shelf">{c.books.map((id,i)=>{
+          const b=findBook(id);
+          return <div key={id}>{b?<><button className="ss-book" type="button" disabled={preview} onClick={()=>catalog.onBook(id)}>
+            <span className="ss-art"><img loading="lazy" src={b.cover} alt=""/><b>{i+1}</b></span>
+            <strong>{b.title}</strong><span>{b.author}</span></button>{save(b)}</>:<small>#{i+1} · Unavailable</small>}</div>;
+        })}</div></section>}
+      {quotes.length>0 && <section><h3>{c.quotesTitle||blank.quotesTitle}</h3>
+        <div className="ss-quote" aria-live="polite"><blockquote>“{quotes[spot].text}”</blockquote>
+          {quotes[spot].source && <cite>— {quotes[spot].source}</cite>}
+          {quotes.length>1 && <nav aria-label="Quotes">{quotes.map((_,i)=><button key={i} type="button" aria-label={"Quote "+(i+1)}
+            aria-pressed={spot===i} onClick={()=>setQuote(i)}>{i+1}</button>)}</nav>}
+        </div></section>}
+      {c.authors.length>0 && <section><h3>{c.authorsTitle||blank.authorsTitle}</h3>
+        <div className="ss-people">{c.authors.map((id,i)=>{
+          const a=catalog.authors.find(a=>a.id===id);
+          return a?<button type="button" disabled={preview} key={id} onClick={()=>catalog.onAuthor(id)}>
+            <img loading="lazy" src={a.image} alt=""/>{a.name}</button>:<small key={id}>#{i+1} · Unavailable</small>;
+        })}</div></section>}
+      {c.extras.some(Boolean) && <section><h3>{c.extraTitle||blank.extraTitle}</h3>
+        <ol className="ss-extra">{c.extras.filter(Boolean).map((entry,i)=><li key={i}>{entry}</li>)}</ol></section>}
+    </div>
+  </article>;
+}
+
+function Share({url}:{url:string}) {
+  const [message,say]=useState("");
+  async function share(copy:boolean) {
+    say("");
+    try {
+      if (!copy && navigator.share) await navigator.share({title:"My ShelfSpace • The BLK Shelf",url});
+      else { await navigator.clipboard.writeText(url); say("Link copied."); }
+    } catch(e) {
+      if (!(e instanceof Error && e.name==="AbortError")) say("Select and copy your link below.");
+    }
+  }
+  return <div className="ss-tools">
+    <button className="ss-btn" type="button" onClick={()=>void share(false)}><Share2 size={16}/> Share</button>
+    <button className="ss-btn" type="button" onClick={()=>void share(true)}><Copy size={15}/> Copy link</button>
+    {message && <div role="status">{message}<input onFocus={e=>e.target.select()} readOnly aria-label="Share link" value={url}/></div>}
+  </div>;
+}
+export function SharedSpace({address,session,catalog,profile,loading,loadError}:{
+  address:{handle?:string;token?:string}; session:ReaderSession|null;catalog:Catalog;profile:()=>void;loading:boolean;loadError:boolean
+}) {
+  const [data,setData]=useState<Shared|null>(null);
+  const [error,say]=useState("");
+  const [revision,retry]=useState(0);
+  const [mine,setMine]=useState<Owner|null>(null);
+  useEffect(()=>{
+    let live=true;
+    setData(null);say("");
+    readerApi<Shared>(api,null,"POST",address).then(row=>{if(live)setData(row);})
+      .catch(e=>{if(live)say(errorText(e));});
+    return ()=>{live=false;};
+  },[address.handle,address.token,revision]);
+  useEffect(()=>{
+    let live=true;
+    setMine(null);
+    if(session) readerApi<Owner|null>(api,session).then(row=>{if(live)setMine(row);}).catch(()=>{});
+    return ()=>{live=false;};
+  },[session?.access_token]);
+  const shared = mine && data && mine.handle!==data.handle ? data.card.books.filter(id=>mine.card.books.includes(id)) : [];
+  return <section className="ss ss-public">
+    {error?<p role="alert">{error} <button className="ss-btn" onClick={()=>retry(v=>v+1)}>Try again</button></p>:
+      !data || loading ? <p role="status">Opening ShelfSpace…</p>:
+      <>{loadError && <p>Some books may not be available right now.</p>}
+        <SpaceCard profile={data} visitor catalog={catalog} common={shared}/>
+      </>}
+    <button type="button" className="ss-btn ss-primary" onClick={profile}>Go to my profile <ChevronRight size={16}/></button>
+  </section>;
+}
+
+type Option = { id:string; label:string; picture:string };
+function Picker({options,chosen,change,title,limit=5}:{options:Option[];chosen:string[];change:(ids:string[])=>void;title:string;limit?:number}) {
+  const [term,set]=useState("");
+  const choices=options.filter(o=>!chosen.includes(o.id)&&o.label.toLowerCase().includes(term.trim().toLowerCase())).slice(0,7);
+  function move(i:number) {
+    const ids=[...chosen]; [ids[i-1],ids[i]]=[ids[i],ids[i-1]];change(ids);
+  }
+  return <div className="ss-pick"><div className="ss-caption">{title} · {chosen.length}/{limit}</div>
+    {chosen.map((id,i)=>{
+      const o=options.find(o=>o.id===id);
+      return <div className="ss-line" key={id}>
+        {o && <img src={o.picture} alt=""/>}<span>{i+1}. {o?.label||"Unavailable"}</span>
+        {i>0 && <button type="button" aria-label={"Move up "+o?.label} onClick={()=>move(i)}><ArrowUp size={16}/></button>}
+        <button type="button" aria-label={"Remove "+o?.label} onClick={()=>change(chosen.filter(x=>x!==id))}><X size={16}/></button>
+      </div>;
+    })}
+    {chosen.length<limit && <><input type="search" aria-label={"Find: "+title} placeholder="Search the catalog…" value={term} onChange={e=>set(e.target.value)}/>
+      {term.trim() && <div className="ss-results">{choices.length?choices.map(o=><button key={o.id} type="button" className="ss-line"
+        onClick={()=>{change([...chosen,o.id]);set("");}}><img src={o.picture} alt=""/><span>{o.label}</span><Plus size={16}/></button>):<p>No matches yet.</p>}</div>}</>}
+  </div>;
+}
+
+async function crop(file:File,wide:boolean) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size>12582912) throw Error("Pick a JPG, PNG or WebP under 12 MB.");
+  const img=new Image();
+  const url=URL.createObjectURL(file);
+  try {
+    img.src=url; await img.decode();
+    const canvas=document.createElement("canvas");
+    canvas.width=wide?1120:360; canvas.height=wide?420:360;
+    const ctx=canvas.getContext("2d");
+    if(!ctx) throw Error("Can't resize this image.");
+    const scale=Math.max(canvas.width/img.naturalWidth,canvas.height/img.naturalHeight);
+    const w=img.naturalWidth*scale,h=img.naturalHeight*scale;
+    ctx.drawImage(img,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
+    for (const quality of [0.86,0.72,0.56,0.36]) {
+      const jpeg=canvas.toDataURL("image/jpeg",quality);
+      if (jpeg.length<=(wide?240000:110000)) return jpeg;
+    }
+    throw Error("Try a smaller or simpler image.");
+  } finally {URL.revokeObjectURL(url);}
+}
+
+function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original:Owner|null;session:ReaderSession;done:(row:Owner)=>void;cancel:()=>void}) {
+  const [draft,update]=useState<Settings>(original||{handle:"",visibility:"private",card:blank});
+  const [busy,setBusy]=useState(false);
+  const [problem,show]=useState("");
+  const [rotate,rotateLink]=useState(false);
+  const [preview,toggle]=useState(false);
+  const c=draft.card;
+  function edit(changes:Partial<Space>) { update(d=>({...d,card:{...d.card,...changes}})); }
+  const books=catalog.books.map(b=>({id:b.id,label:b.title+" · "+b.author,picture:b.cover}));
+  const authors=catalog.authors.map(a=>({id:a.id,label:a.name,picture:a.image}));
+  function textField(key:"name"|"bio"|"mood"|"genres"|"song"|"booksTitle"|"quotesTitle"|"authorsTitle"|"extraTitle",label:string,max=50,placeholder="") {
+    const props={value:c[key],maxLength:max,placeholder,onChange:(e:{target:{value:string}})=>edit({[key]:e.target.value})};
+    return <label>{label}{key==="bio"?<textarea rows={3} {...props}/>:<input {...props}/>}</label>;
+  }
+  async function choose(file:File,key:"avatar"|"banner") {
+    setBusy(true);show("");
+    try {edit({[key]:await crop(file,key==="banner")});}
+    catch(e){show(errorText(e));}finally{setBusy(false);}
+  }
+  async function save() {
+    setBusy(true);show("");
+    try {
+      const settings=safeSettings(draft);
+      const result=await readerApi<Owner>(api,session,"PUT",{...settings,revision:original?.revision??0,rotate});
+      done(result);
+    } catch(e){show(errorText(e));}finally{setBusy(false);}
+  }
+  const heading=preview?"Visitor preview":"Design your ShelfSpace";
+  return <div className="ss-edit">
+    <h2>{heading}</h2>
+    {preview && <p>Preview only. Links and shelf actions are disabled until you leave the editor.</p>}
+    {preview && <SpaceCard catalog={catalog} profile={draft} preview/>}
+    <form onSubmit={e=>e.preventDefault()}>
+      <fieldset disabled={busy} hidden={preview}>
+        <section className="ss-box">
+          {textField("name","Profile name",40,"Your reader name")}
+          <label>Handle<input autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={24} placeholder="yourhandle" value={draft.handle} onChange={e=>update({...draft,handle:e.target.value.replace(/^@/,"").toLowerCase()})}/></label>
+          <small>3–24 letters, numbers or underscores. This is separate from your review name.</small>
+          {textField("bio","About me",260,"The kind of reader who…")}
+          {textField("mood","Reading mood",64,"One more chapter")}
+          {textField("genres","Favorite genres, separated by commas",100,"Romance, Fantasy")}
+        </section>
+        <details open className="ss-box"><summary>Make it yours</summary>
+          <div className="ss-swatches">{palettes.map(t=><button type="button" aria-pressed={c.theme===t} key={t} onClick={()=>edit({theme:t})}><i style={{background:accents[t]}}/>{t}</button>)}</div>
+          <div className="ss-pair">
+            <label>Lettering<select value={c.font} onChange={e=>edit({font:e.target.value as Space["font"]})}>{fonts.map(f=><option key={f}>{f}</option>)}</select></label>
+            <label>Banner pattern<select value={c.pattern} onChange={e=>edit({pattern:e.target.value as Space["pattern"]})}>{patterns.map(p=><option key={p}>{p}</option>)}</select></label>
+          </div>
+          {(["avatar","banner"] as const).map(k=><div key={k}>
+            <label>{k==="avatar"?"Profile picture":"Custom banner"}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{
+              const file=e.target.files?.[0]; if(file)void choose(file,k); e.target.value="";
+            }}/></label>
+            {c[k] && <div className="ss-line"><img src={c[k]} alt={k}/><button type="button" onClick={()=>edit({[k]:""})}>Remove {k}</button></div>}
+          </div>)}
+          {textField("song","Profile song · Spotify or Apple Music",1000,"Paste a song’s share link")}
+          <small>Visitors choose when to load the music player. No autoplay.</small>
+        </details>
+        <details className="ss-box"><summary>Currently reading & Top 5 books</summary>
+          <Picker title="Currently reading" options={books} chosen={c.now?[c.now]:[]} limit={1} change={ids=>edit({now:ids[0]||""})}/>
+          {textField("booksTitle","Section title")}
+          <Picker title="Top books" options={books} chosen={c.books} change={ids=>edit({books:ids})}/>
+        </details>
+        <details className="ss-box"><summary>Top 5 authors</summary>
+          {textField("authorsTitle","Section title")}
+          <Picker title="Top authors" options={authors} chosen={c.authors} change={ids=>edit({authors:ids})}/>
+        </details>
+        <details className="ss-box"><summary>Funniest quotes</summary>
+          {textField("quotesTitle","Section title")}
+          {c.quotes.map((q,i)=>{
+            const change=(v:typeof q)=>edit({quotes:c.quotes.map((o,j)=>j===i?v:o)});
+            return <div key={i} className="ss-entry">
+              <label>Quote {i+1}<textarea rows={2} value={q.text} maxLength={200} onChange={e=>change({...q,text:e.target.value})}/></label>
+              <label>Book & author<input value={q.source} maxLength={90} onChange={e=>change({...q,source:e.target.value})}/></label>
+              <button type="button" className="ss-btn" onClick={()=>edit({quotes:c.quotes.filter((_,j)=>i!==j)})}>Remove quote</button>
+            </div>;
+          })}
+          {c.quotes.length<5 && <button type="button" className="ss-btn" onClick={()=>edit({quotes:[...c.quotes,{text:"",source:""}]})}>+ Add quote</button>}
+        </details>
+        <details className="ss-box"><summary>Your own Top 5</summary>
+          {textField("extraTitle","Category")}
+          {Array.from({length:5},(_,i)=><label key={i}>#{i+1}<input value={c.extras[i]||""} maxLength={90} onChange={e=>edit({extras:Array.from({length:5},(_,j)=>j===i?e.target.value:c.extras[j]||"")})}/></label>)}
+        </details>
+      </fieldset>
+      <fieldset className="ss-box" disabled={busy}>
+        <label>Who can see your ShelfSpace?
+          <select value={draft.visibility} onChange={e=>update({...draft,visibility:e.target.value as Mode})}>
+            {Object.entries(modes).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <p>{draft.visibility==="private"?"Only you. Saving as private turns off sharing.":draft.visibility==="public"?
+          "Anyone can view your profile by handle, without logging in.": "Anyone with the link can view and forward it. Your handle alone won’t open it."}</p>
+        {original?.visibility==="link" && draft.visibility==="link" && <label className="ss-check"><input type="checkbox" checked={rotate} onChange={e=>rotateLink(e.target.checked)}/> Replace my link and disable the old one on save</label>}
+        <small>Your full shelf, account email and review history stay off this page. Only include details and photos you want to share.</small>
+      </fieldset>
+      {problem && <p role="alert">{problem}</p>}
+      <div className="ss-actions">
+        <button className="ss-btn" type="button" disabled={busy} onClick={cancel}>Cancel</button>
+        <button className="ss-btn" type="button" disabled={busy} onClick={e=>{const top=e.currentTarget.closest(".ss-edit");toggle(!preview);requestAnimationFrame(()=>top?.scrollIntoView({block:"start"}));}}>{preview?"Edit":"Preview"}</button>
+        <button className="ss-btn ss-primary" type="button" disabled={busy} onClick={()=>void save()}>{busy?"Working…":draft.visibility==="private"?"Save private":draft.visibility==="public"?"Publish":"Save link"}</button>
+      </div>
+    </form>
+  </div>;
+}
+
+export function MySpace({session,catalog}:{session:ReaderSession;catalog:Catalog}) {
+  const [data,setData]=useState<Owner|null|undefined>(undefined);
+  const [editing,edit]=useState(false);
+  const [error,say]=useState("");
+  const [revision,retry]=useState(0);
+  const [notice,notify]=useState("");
+  useEffect(()=>{
+    let active=true;
+    say("");
+    readerApi<Owner|null>(api,session).then(row=>{if(active)setData(row);})
+      .catch(e=>{if(active)say(errorText(e));});
+    return ()=>{active=false;};
+  },[session.user.id,revision]);
+  const url=data && typeof window!=="undefined" ? linkFor(data,window.location.origin) : "";
+  return <section className="ss" aria-label="My ShelfSpace">
+    {error ? <p role="alert">{error} <button type="button" className="ss-btn" onClick={()=>retry(v=>v+1)}>Try again</button></p>:
+      data===undefined?<p role="status">Opening ShelfSpace…</p>:
+      editing?<Editor original={data} catalog={catalog} session={session} cancel={()=>edit(false)} done={v=>{
+        setData(v);edit(false);notify(v.visibility==="private"?"Saved privately.":"Saved. Your link is ready.");
+        window.scrollTo({top:0,behavior:"instant"});
+      }}/>:
+      <>
+        <div className="ss-heading"><div><p className="eyebrow">{data?modes[data.visibility]:"Private by default"}</p>
+          <h2>My ShelfSpace</h2></div>
+          <button className="ss-btn ss-primary" type="button" onClick={()=>{notify("");edit(true);}}><Pencil size={15}/>{data?"Edit":"Create"}</button>
+        </div>
+        {notice && <p role="status">{notice}</p>}
+        {url && <Share key={url} url={url}/>}
+        {data ? <SpaceCard profile={data} catalog={catalog}/> :
+          <div className="ss-intro"><span>✦</span><h3>Give your shelf a soundtrack.</h3>
+            <p>Pick your five books, the quotes that made you laugh out loud, and a song to play when someone stops by.</p>
+            <button className="ss-btn" type="button" onClick={()=>edit(true)}>Design my page <ChevronRight size={16}/></button>
+          </div>}
+      </>}
+  </section>;
+}

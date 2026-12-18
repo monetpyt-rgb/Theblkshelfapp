@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, BookOpen, CalendarDays, ChevronRight, Dices, ExternalLink, Heart, Home, LibraryBig, LoaderCircle, LockKeyhole, LogIn, LogOut, Search, Sparkles, Star, UserRound, UsersRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -8,10 +8,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster } from "@/components/ui/sonner";
-import { createReaderAccount, readerDisplayName, resendReaderConfirmation, restoreReaderSession, signInReader, signOutReader, type ReaderSession } from "@/lib/reader-auth";
+import { createReaderAccount, discardReaderRecovery, readerDisplayName, requestReaderPasswordReset, resetReaderPassword, resendReaderConfirmation, restoreReaderSession, signInReader, signOutReader, type ReaderSession } from "@/lib/reader-auth";
 import { externalUrl } from "@/lib/external-links";
 import { BookReviews } from "@/components/book-reviews";
 import { ReaderProfile } from "@/components/reader-profile";
+import { MySpace, SharedSpace } from "@/components/shelfspace";
 import { watchAppUpdates } from "@/lib/app-updates";
 import { readerApi } from "@/lib/reader-api-client";
 import { upcomingAuthorBooks } from "@/lib/author-releases";
@@ -23,7 +24,7 @@ const LOGO = `${SUPABASE_URL}/storage/v1/object/public/logo/blkshelf-seal-cream.
 const SHELF_KEY = "the-blk-shelf-reader-shelf";
 const CORE_VIBES = ["Everybody Got Issues", "Emotional Damage", "Plot gonna Plot", "Character-Driven", "Dark & Twisted", "Healing / Redemption"];
 
-type View = "home" | "discover" | "search" | "authors" | "events" | "randomizer" | "shelf" | "profile" | "webpage";
+type View = "home" | "trending" | "discover" | "search" | "authors" | "events" | "randomizer" | "shelf" | "profile" | "webpage" | "space";
 type DiscoverMode = "all" | "trending" | "new" | "upcoming";
 type ShelfStatus = "Want to Read" | "Reading" | "Finished" | "Favorites";
 type PendingShelfAction = { bookId: string; status?: ShelfStatus | null; favorite?: boolean };
@@ -39,7 +40,7 @@ type RawBook = {
 };
 type RawAuthor = { AUTHOR_ID?: string; AUTHOR_NAME?: string; GENRES?: string; AUTHORIMAGEPATH?: string };
 type RawFeatured = { Month_Key?: string; Author_ID?: string };
-type RawRanking = { Book_ID?: string; Rank?: number; Click_Count?: number };
+type RawRanking = { Book_ID?: string; Rank?: number; Week_Key?: string };
 type Book = {
   id: string; authorId: string; author: string; title: string; cover: string; genre: string;
   subGenres: string[]; vibes: string[]; spice: string; ageRange: string; releaseDate: string;
@@ -50,6 +51,140 @@ type BookDetail = Book & {
   links: { label: string; url: string }[];
 };
 type Author = { id: string; name: string; genres: string[]; image: string };
+
+type Screen = { view: View; page?: { title: string; url: string }; book?: Book; address?: {handle?:string;token?:string} };
+type Visit = Screen & { id: number; top: number; sheetTop: number; rows: number[] };
+const screenNames: Record<View, string> = {
+  home: "Home", trending: "Trending", search: "Search", discover: "Discover",
+  authors: "Authors", events: "Events", randomizer: "Randomizer", shelf: "My Shelf",
+  profile: "Profile", webpage: "Previous page", space: "ShelfSpace",
+};
+
+// Only the visit number goes into browser history. Keep the reading trail in memory.
+function useReadingTrail() {
+  const visits = useRef<Visit[]>([{ view: "home", id: 0, top: 0, sheetTop: 0, rows: [] }]);
+  const pointer = useRef(0);
+  const serial = useRef(0);
+  const session = useRef("");
+  const pending = useRef(false);
+  const [current, setCurrent] = useState(visits.current[0]);
+  const path = visits.current.slice(0, pointer.current + 1);
+  const previous = path[path.length - 2];
+
+  function remember() {
+    const item = visits.current[pointer.current];
+    item.top = window.scrollY;
+    item.sheetTop = document.querySelector(".sheet-scroll")?.scrollTop ?? 0;
+    item.rows = Array.from(document.querySelectorAll<HTMLElement>(
+      "[data-shelf-screen]:not([hidden]) :is(.book-row,.author-row,.vibe-scroll,.filter-chips,.ss-shelf)"
+    ), row => row.scrollLeft);
+  }
+  function visit(next: Screen) {
+    if (pending.current) return;
+    const old = visits.current[pointer.current];
+    if (next.view === old.view && !next.page && !next.book && !old.book) return;
+    remember();
+    const item: Visit = { ...next, id: ++serial.current, top: next.book ? old.top : 0,
+      rows: next.book ? old.rows : [], sheetTop: 0 };
+    if (next.address) {
+      const sharedUrl = window.location.href;
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+      window.history.pushState({ shelfTrail: session.current, visit: item.id }, "", sharedUrl);
+    } else {
+      window.history.pushState({ shelfTrail: session.current, visit: item.id }, "", old.view==="space" && !next.book ? window.location.pathname : window.location.href);
+    }
+    visits.current.splice(++pointer.current, Infinity, item);
+    setCurrent(item);
+  }
+  function back() {
+    if (pending.current || !pointer.current) return;
+    const state = window.history.state;
+    if (state?.shelfTrail === session.current && state.visit === visits.current[pointer.current].id) {
+      pending.current = true;
+      window.history.back();
+    } else {
+      setCurrent(visits.current[--pointer.current]);
+    }
+  }
+  useEffect(() => {
+    const history = window.history;
+    const restoration = history.scrollRestoration;
+    history.scrollRestoration = "manual";
+    if (!session.current) {
+      session.current = window.crypto.randomUUID?.() ?? String(Date.now());
+      history.replaceState({ ...history.state, shelfTrail: session.current, visit: 0 }, "");
+    }
+    function pop(event: PopStateEvent) {
+      pending.current = false;
+      if (event.state?.shelfTrail !== session.current) return;
+      const index = visits.current.findIndex(item => item.id === event.state.visit);
+      if (index < 0 || index === pointer.current) return;
+      remember();
+      pointer.current = index;
+      setCurrent(visits.current[index]);
+    }
+    window.addEventListener("popstate", pop);
+    return () => {
+      window.removeEventListener("popstate", pop);
+      history.scrollRestoration = restoration;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!session.current) return;
+    function restore() {
+      window.scrollTo({ top: current.top, behavior: "instant" });
+      document.querySelectorAll<HTMLElement>(
+        "[data-shelf-screen]:not([hidden]) :is(.book-row,.author-row,.vibe-scroll,.filter-chips,.ss-shelf)"
+      ).forEach((row, index) => { row.scrollLeft = current.rows[index] ?? 0; });
+      const sheet = document.querySelector(".sheet-scroll");
+      if (current.book && sheet) sheet.scrollTop = current.sheetTop;
+    }
+    restore();
+    const frame = requestAnimationFrame(restore);
+    return () => cancelAnimationFrame(frame);
+  }, [current]);
+  return { current, previous, path, visit, back };
+}
+
+// Intercept only internal reader destinations, before the embedded document
+// navigates away. The original list, its filters and its scroll stay mounted.
+function connectReaderLinks(doc: Document, openPage: (title: string, url: string) => void, back: () => void) {
+  const names: Record<string, string> = {
+    book: "Book Spotlight", author: "Author", event: "Event", events: "Events",
+    library: "Library", "author-directory": "Author Directory", randomizer: "Book Randomizer",
+    "featured-authors": "Featured Authors", index: "The BLK Shelf", about: "About", faq: "Help",
+  };
+  doc.addEventListener("click", event => {
+    const target = event.target as Element | null;
+    if (!target?.closest || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (target.closest("button, input, select, textarea, [data-favorite-id], [data-author-favorite-id]")) return;
+    const link = target.closest<HTMLAnchorElement>("a[href]");
+    const card = target.closest<HTMLElement>("article.book[data-book-id],article.mini-book[data-book-id]");
+    let url: URL;
+    if (link) {
+      if (!link.getAttribute("href") || link.getAttribute("href")?.startsWith("#") || link.hasAttribute("download")) return;
+      url = new URL(link.href, doc.baseURI);
+      if (url.origin !== window.location.origin && !["https://theblkshelf.com", "https://www.theblkshelf.com"].includes(url.origin)) return;
+      if (url.origin === window.location.origin && !url.pathname.startsWith("/mirror/")) return;
+    } else if (card?.dataset.bookId) {
+      const fromAuthor = card.classList.contains("mini-book");
+      const source = new URL(doc.URL).searchParams.get("source");
+      const featured = source === "landing_featured_authors" || source === "featured_authors_page";
+      url = new URL("book.html", doc.baseURI);
+      url.searchParams.set("id", card.dataset.bookId);
+      url.searchParams.set("source", fromAuthor ? (featured ? "author_page_from_featured" : "author_page") : "library");
+    } else return;
+    const key = url.pathname.match(/^\/(?:mirror\/)?([a-z-]+)(?:\.html)?\/?$/)?.[1];
+    if (!key || !Object.hasOwn(names, key)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (key === "events" && doc.location.pathname.endsWith("/event.html") && link?.textContent?.trim() === "Back to Events") {
+      back();
+      return;
+    }
+    openPage(names[key], `/mirror/${key}.html${url.search}${url.hash}`);
+  }, true);
+}
 
 function normalizeShelf(value: unknown): Record<string, ShelfStatus> {
   if (!value || typeof value !== "object") return {};
@@ -119,6 +254,30 @@ async function fetchPaged<T>(path: string, maxPages = 8): Promise<T[]> {
   }
   return rows;
 }
+async function latestRankings(): Promise<RawRanking[]> {
+  const [latest] = await fetchPaged<RawRanking>(
+    "public_weekly_rankings?select=Week_Key&Week_Key=not.is.null&order=Week_Key.desc&limit=1", 1
+  );
+  if (!latest?.Week_Key) return [];
+  const week = encodeURIComponent(latest.Week_Key);
+  return fetchPaged<RawRanking>(
+    `public_weekly_rankings?select=Book_ID,Rank&Week_Key=eq.${week}&order=Rank.asc,Book_ID.asc`, Infinity
+  );
+}
+
+function matchRankings(rows: RawRanking[], books: Book[]) {
+  const catalog = new Map(books.map(book => [book.id, book]));
+  const ranked: { book: Book; rank: number }[] = [];
+  for (const row of rows) {
+    const book = row.Book_ID && catalog.get(row.Book_ID);
+    const rank = Number(row.Rank);
+    if (!book || !Number.isInteger(rank) || rank < 1) continue;
+    ranked.push({ book, rank });
+    catalog.delete(book.id);
+  }
+  return ranked;
+}
+
 function dateValue(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
@@ -162,17 +321,21 @@ function LoadingShelf() {
 }
 
 export default function BlkShelfApp() {
-  const [view, setView] = useState<View>("home");
-  const [embeddedPage, setEmbeddedPage] = useState<{ title: string; url: string; returnView: View } | null>(null);
+  const { current, previous, path, visit, back } = useReadingTrail();
+  const view = current.view;
+  const selectedBook = current.book;
+  const backLabel = previous?.book ? "Book" : previous?.page?.title || (previous && screenNames[previous.view]);
+  function setView(next: View) { visit({ view: next }); }
   const [books, setBooks] = useState<Book[]>([]);
   const [authors, setAuthors] = useState<Author[]>([]);
   const [featuredAuthorIds, setFeaturedAuthorIds] = useState<string[]>([]);
-  const [rankedIds, setRankedIds] = useState<string[]>([]);
+  const [rankings, setRankings] = useState<RawRanking[]>([]);
+  const [rankingError, setRankingError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [query, setQuery] = useState("");
   const [activeVibe, setActiveVibe] = useState("");
-  const [discoverMode, setDiscoverMode] = useState<DiscoverMode>("all");
+  const [discoverModes, setDiscoverModes] = useState<Record<number, DiscoverMode>>({});
   const [shelf, setShelf] = useState<Record<string, ShelfStatus>>({});
   const [favorites, setFavorites] = useState<string[]>([]);
   const [authorPreferences, setAuthorPreferences] = useState<AuthorPreferences>({ authorIds: [], dismissedBookIds: [] });
@@ -183,11 +346,17 @@ export default function BlkShelfApp() {
   const shelfSaving = useRef(false);
   const [readerSession, setReaderSession] = useState<ReaderSession | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const confirmationReturn = useRef(false);
+  const recoveryReturn = useRef(false);
+  const authRestoring = useRef(true);
+  const recoveryActive = useRef(false);
   const [authDialogOpen, setAuthDialogOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<"login" | "signup">("signup");
+  const [authMode, setAuthMode] = useState<"login" | "signup" | "forgot" | "reset">("signup");
   const [authName, setAuthName] = useState("");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
+  const [authConfirmPassword, setAuthConfirmPassword] = useState("");
+  const [recoverySession, setRecoverySession] = useState<ReaderSession | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [authNotice, setAuthNotice] = useState("");
@@ -196,7 +365,6 @@ export default function BlkShelfApp() {
   const [resendSeconds, setResendSeconds] = useState(0);
   const resendLock = useRef(false);
   const [pendingShelfAction, setPendingShelfAction] = useState<PendingShelfAction | null>(null);
-  const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [detail, setDetail] = useState<BookDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [socialLink, setSocialLink] = useState<{ url: string; label: string } | null>(null);
@@ -208,8 +376,8 @@ export default function BlkShelfApp() {
 
   useEffect(() => watchAppUpdates({
     canRefresh: () => {
-      if (shelfSaving.current || authorSaving.current || document.querySelector('[role="dialog"], form, textarea')) return false;
-      return !Array.from(document.querySelectorAll<HTMLIFrameElement>(".embedded-site-frame")).some((frame) => {
+      if (authRestoring.current || recoveryActive.current || shelfSaving.current || authorSaving.current || document.querySelector('[role="dialog"], [data-shelf-screen]:not([hidden]) :is(form, textarea)')) return false;
+      return !Array.from(document.querySelectorAll<HTMLIFrameElement>("[data-shelf-screen]:not([hidden]) .embedded-site-frame")).some((frame) => {
         try { return Boolean(frame.contentDocument?.querySelector("form, textarea")); }
         catch { return true; }
       });
@@ -217,7 +385,7 @@ export default function BlkShelfApp() {
     refreshContent: () => {
       setContentRevision((value) => value + 1);
       setProfileRevision((value) => value + 1);
-      document.querySelectorAll<HTMLIFrameElement>(".embedded-site-frame").forEach((frame) => {
+      document.querySelectorAll<HTMLIFrameElement>("[data-shelf-screen]:not([hidden]) .embedded-site-frame").forEach((frame) => {
         try {
           if (!frame.contentWindow) return;
           const destination = new URL(frame.contentWindow.location.href);
@@ -242,20 +410,58 @@ export default function BlkShelfApp() {
   }, [resendAvailableAt]);
 
   useEffect(() => {
+    const token = new URLSearchParams(window.location.hash.slice(1)).get("space");
+    const handle = new URLSearchParams(window.location.search).get("reader");
+    if ((token !== null || handle !== null) && !window.history.state?.visit &&
+        !/(?:^#|&)(?:access_token|refresh_token|error|error_code|error_description)=/.test(window.location.hash)) {
+      visit({view:"space", address:token !== null ? {token} : {handle:handle!.toLowerCase()}});
+      return;
+    }
     const bookId = new URLSearchParams(window.location.search).get("bookId");
-    if (bookId && bookId.trim().length <= 160) {
-      setEmbeddedPage({ title: "Book Spotlight", url: `/mirror/book.html?id=${encodeURIComponent(bookId.trim())}&source=app`, returnView: "home" });
-      setView("webpage");
+    if (bookId?.trim() && bookId.trim().length <= 160 && !window.history.state?.visit) {
+      openEmbeddedPage("Book Spotlight", `/mirror/book.html?id=${encodeURIComponent(bookId.trim())}&source=app`);
     }
   }, []);
 
   useEffect(() => {
     let active = true;
+    authRestoring.current = true;
+    if (new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery") recoveryReturn.current = true;
+    if (/(?:^#|&)(?:access_token|refresh_token|error|error_code|error_description)=/.test(window.location.hash)) confirmationReturn.current = true;
     // Account storage is authoritative; never overwrite it with another device's cache.
     restoreReaderSession().then(async (session) => {
       if (!active) return;
+      if (session?.recovery) {
+        recoveryActive.current = true;
+        confirmationReturn.current = false;
+        recoveryReturn.current = false;
+        setReaderSession(null);
+        setShelf({});
+        setFavorites([]);
+        setPendingShelfAction(null);
+        setPendingAuthorAction(null);
+        setRecoverySession(session);
+        setAuthEmail(session.user.email || "");
+        setAuthPassword("");
+        setAuthConfirmPassword("");
+        setAuthError("");
+        setAuthNotice("");
+        setAuthMode("reset");
+        setAuthReady(true);
+        setAuthDialogOpen(true);
+        setView("profile");
+        return;
+      }
+      setReaderSession(session);
+      setAuthReady(true);
+      if (confirmationReturn.current) {
+        confirmationReturn.current = false;
+        setAuthDialogOpen(false);
+        setAuthPassword("");
+        setView("profile");
+        if (session) toast.success("You're signed in. Your reader account is ready.");
+      }
       if (session) {
-        setReaderSession(session);
         try {
           const syncedShelf = await shelfRequest(session, "GET");
           if (active) applyShelfData(syncedShelf);
@@ -263,7 +469,19 @@ export default function BlkShelfApp() {
           if (active) toast.error("Your account is connected, but your shelf couldn't sync yet.");
         }
       }
-      if (active) setAuthReady(true);
+    }).catch(error => {
+      if (!active) return;
+      const message = error instanceof Error ? error.message : "We couldn't check your account. Please try again.";
+      if (confirmationReturn.current) {
+        confirmationReturn.current = false;
+        setAuthMode(recoveryReturn.current ? "forgot" : "login");
+        recoveryReturn.current = false;
+        setAuthError(message);
+        setAuthDialogOpen(true);
+        setView("profile");
+      } else toast.error(message);
+    }).finally(() => {
+      if (active) { authRestoring.current = false; setAuthReady(true); }
     });
     return () => { active = false; };
   }, [contentRevision]);
@@ -280,10 +498,10 @@ export default function BlkShelfApp() {
     async function loadShelf() {
       try {
         const [bookRows, authorRows, featuredRows, rankingRows] = await Promise.all([
-          fetchPaged<RawBook>("public_library_books?select=*"),
+          fetchPaged<RawBook>("public_library_books?select=*&order=Book_ID.asc", Infinity),
           fetchPaged<RawAuthor>("public_authors?select=*&APPROVAL=eq.Approved", 4),
           fetchPaged<RawFeatured>("public_featured_authors?select=*", 2),
-          fetchPaged<RawRanking>("public_weekly_rankings?select=*&order=Week_Key.desc,Rank.asc&limit=10", 1),
+          latestRankings().catch(() => null),
         ]);
         if (!active) return;
         setBooks(bookRows.map(toBook).filter((book) => book.id));
@@ -291,13 +509,13 @@ export default function BlkShelfApp() {
         setAuthors(authorRows.map((row) => ({ id: row.AUTHOR_ID ?? "", name: row.AUTHOR_NAME || "Independent Author", genres: list(row.GENRES), image: authorUrl(row.AUTHORIMAGEPATH) })).filter((author) => author.id));
         const currentMonth = currentMonthKey();
         setFeaturedAuthorIds(featuredRows.filter((row) => row.Month_Key === currentMonth).map((row) => row.Author_ID || "").filter(Boolean));
-        setRankedIds(rankingRows.sort((a, b) => Number(a.Rank || 999) - Number(b.Rank || 999)).map((row) => row.Book_ID || "").filter(Boolean));
+        setRankingError(rankingRows === null);
+        setRankings(rankingRows ?? []);
       } catch { if (active) setLoadError(true); }
       finally { if (active) setLoading(false); }
     }
     loadShelf(); return () => { active = false; };
   }, [contentRevision]);
-  useEffect(() => { if (view === "search") window.setTimeout(() => searchRef.current?.focus(), 80); }, [view]);
   useEffect(() => {
     function sendFavorites(target: Window | null = null) {
       const payload = { type: "blk-shelf-favorites-state", favorites, shelf, authorFavorites: authorPreferences.authorIds };
@@ -307,7 +525,7 @@ export default function BlkShelfApp() {
     function handleMirrorMessage(event: MessageEvent) {
       if (event.origin !== window.location.origin || !event.data || typeof event.data !== "object") return;
       const frame = Array.from(document.querySelectorAll<HTMLIFrameElement>(".embedded-site-frame")).find((frame) => frame.contentWindow === event.source);
-      if (!frame) return;
+      if (!frame || (frame.closest("[hidden]") && event.data.type !== "blk-shelf-favorites-ready")) return;
       if (event.data.type === "blk-shelf-external-link") {
         const url = externalUrl(event.data.url);
         if (url) setSocialLink({ url, label: String(event.data.label || "social profile").slice(0, 60) });
@@ -339,11 +557,7 @@ export default function BlkShelfApp() {
     const byId = new Map(authors.map((author) => [author.id, author]));
     return featuredAuthorIds.map((id) => byId.get(id)).filter(Boolean).slice(0, 4) as Author[];
   }, [authors, featuredAuthorIds]);
-  const rankedBooks = useMemo(() => {
-    const byId = new Map(books.map((book) => [book.id, book]));
-    const ranked = rankedIds.map((id) => byId.get(id)).filter(Boolean) as Book[];
-    return ranked.length ? ranked : books.slice(0, 10);
-  }, [books, rankedIds]);
+  const rankedBooks = useMemo(() => matchRankings(rankings, books), [books, rankings]);
   const freshBooks = useMemo(() => [...books].filter((book) => dateValue(book.releaseDate)).sort((a, b) => Math.abs((dateValue(a.releaseDate)?.getTime() || 0) - Date.now()) - Math.abs((dateValue(b.releaseDate)?.getTime() || 0) - Date.now())).slice(0, 12), [books]);
   const searchResults = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -356,7 +570,7 @@ export default function BlkShelfApp() {
   const authorReleases = useMemo(() => upcomingAuthorBooks(books, authorPreferences.authorIds, shelf, authorPreferences.dismissedBookIds), [books, authorPreferences, shelf]);
   const shelfCounts = useMemo(() => ["Want to Read", "Reading", "Finished", "Favorites"].map((status) => ({ status: status as ShelfStatus, count: status === "Favorites" ? favorites.length : Object.values(shelf).filter((value) => value === status).length })), [shelf, favorites]);
   function applyShelfData(data: ShelfData) { setShelf(data.shelf); setFavorites(data.favorites); }
-  function openDiscover(mode: DiscoverMode = "all") { setDiscoverMode(mode); setView("discover"); }
+  function openDiscover() { setView("discover"); }
 
   function openAuth(mode: "login" | "signup" = "signup", action: PendingShelfAction | null = null) {
     setAuthMode(mode);
@@ -413,15 +627,20 @@ export default function BlkShelfApp() {
   }
 
   async function finishSignIn(session: ReaderSession) {
-    const syncedShelf = await shelfRequest(session, "GET");
     setReaderSession(session);
-    applyShelfData(syncedShelf);
+    setAuthReady(true);
     const action = pendingShelfAction;
     const authorAction = pendingAuthorAction;
     setPendingAuthorAction(null);
     setPendingShelfAction(null);
     setAuthDialogOpen(false);
     setAuthPassword("");
+    try {
+      applyShelfData(await shelfRequest(session, "GET"));
+    } catch {
+      toast.error("You're logged in, but your shelf couldn't sync yet. Try reopening My Shelf.");
+      return;
+    }
     if (authorAction) await persistAuthorFavorite(authorAction.authorId, authorAction.favorite, session);
     else if (action) await persistShelfAction(action, session);
     else toast.success("You're logged in. Your shelf is synced.");
@@ -433,15 +652,30 @@ export default function BlkShelfApp() {
     setAuthError("");
     setAuthNotice("");
     if (authMode === "signup" && !authName.trim()) { setAuthError("Enter your name."); return; }
-    if (!authEmail.includes("@")) { setAuthError("Enter a valid email address."); return; }
-    if (authPassword.length < 8) { setAuthError("Your password needs at least 8 characters."); return; }
+    if (authMode !== "reset" && !authEmail.includes("@")) { setAuthError("Enter a valid email address."); return; }
+    if (authMode === "forgot" && Date.now() < resendAvailableAt) return;
+    if (authMode !== "forgot" && authPassword.length < 8) { setAuthError("Your password needs at least 8 characters."); return; }
 
+    if (authMode === "reset" && authPassword !== authConfirmPassword) { setAuthError("Your passwords don’t match."); return; }
     setAuthBusy(true);
     try {
-      if (authMode === "signup") {
+      if (authMode === "forgot") {
+        await requestReaderPasswordReset(authEmail, window.location.origin);
+        startResendCooldown();
+        setAuthNotice("If an account exists for that email, a password reset link will be sent. Check your inbox and spam folder.");
+      } else if (authMode === "reset") {
+        if (!recoverySession) throw new Error("Request a new password reset link.");
+        await resetReaderPassword(recoverySession, authPassword);
+        setRecoverySession(null);
+        recoveryActive.current = false;
+        setAuthPassword("");
+        setAuthConfirmPassword("");
+        setAuthMode("login");
+        setAuthNotice("Password updated. Log in with your new password.");
+      } else if (authMode === "signup") {
         const session = await createReaderAccount(authName, authEmail.trim(), authPassword, window.location.origin);
         if (!session) {
-          setAuthNotice("Check your inbox or spam folder to confirm your account, then come back and log in.");
+          setAuthNotice("Check your inbox or spam folder. Open the latest confirmation link to finish signing in.");
           startResendCooldown();
           setAuthMode("login");
           setAuthPassword("");
@@ -458,6 +692,17 @@ export default function BlkShelfApp() {
     }
   }
 
+  function cancelRecovery() {
+    if (recoverySession) void discardReaderRecovery(recoverySession);
+    setRecoverySession(null);
+    recoveryActive.current = false;
+    setAuthMode("forgot");
+    setAuthPassword("");
+    setAuthConfirmPassword("");
+    setAuthError("");
+    setAuthNotice("");
+  }
+
   function startResendCooldown() {
     setResendSeconds(60);
     setResendAvailableAt(Date.now() + 60_000);
@@ -472,7 +717,7 @@ export default function BlkShelfApp() {
     try {
       await resendReaderConfirmation(authEmail, window.location.origin);
       startResendCooldown();
-      setAuthNotice("Confirmation email requested. Check your inbox and spam folder, then use the latest link to confirm your account.");
+      setAuthNotice("Confirmation email requested. Check your inbox and spam folder, then open the latest link to finish signing in.");
       toast.success("Confirmation email requested. Check your inbox and spam folder.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "We couldn't resend your confirmation email. Please try again.";
@@ -501,47 +746,79 @@ export default function BlkShelfApp() {
   function updateShelfStatus(book: Book, value: string) {
     void persistShelfAction({ bookId: book.id, status: value === "remove" ? null : value as ShelfStatus });
   }
-  async function openBook(book: Book) {
-    setSelectedBook(book); setDetail(null); setDetailLoading(true);
+  function openBook(book: Book) {
     try {
-      const rows = await fetchPaged<RawBook>(`public_books?select=*&Book_ID=eq.${encodeURIComponent(book.id)}&Is_Live=eq.Yes&limit=1`, 1);
-      setDetail(rows[0] ? toDetail(rows[0]) : { ...book, description: "", links: [] });
-    } catch { setDetail({ ...book, description: "", links: [] }); }
-    finally { setDetailLoading(false); }
+      const key = `tracked_book_click_${book.id}`;
+      const last = Number(window.sessionStorage.getItem(key) || 0);
+      if (Date.now() - last > 30 * 60 * 1000) {
+        window.sessionStorage.setItem(key, String(Date.now()));
+        void fetch("https://script.google.com/macros/s/AKfycbym5D02u8oDcYYchQ40wWQLSGrx1FTuqJcjElJnf7AaD7c3CyQS3C2Xy5qMQjxby6v1hQ/exec", {
+          method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "track-click", bookId: book.id, source: "app" }),
+        }).then(response => { if (!response.ok) window.sessionStorage.removeItem(key); })
+          .catch(() => window.sessionStorage.removeItem(key));
+      }
+    } catch { /* Tracking must not block the reader. */ }
+    visit({ view, book });
   }
+  useEffect(() => {
+    if (!selectedBook || detail?.id === selectedBook.id) return;
+    let active = true;
+    const book = selectedBook;
+    setDetail(null);
+    setDetailLoading(true);
+    fetchPaged<RawBook>(`public_books?select=*&Book_ID=eq.${encodeURIComponent(book.id)}&Is_Live=eq.Yes&limit=1`, 1)
+      .then(rows => { if (active) setDetail(rows[0] ? toDetail(rows[0]) : { ...book, description: "", links: [] }); })
+      .catch(() => { if (active) setDetail({ ...book, description: "", links: [] }); })
+      .finally(() => { if (active) setDetailLoading(false); });
+    return () => { active = false; };
+  }, [selectedBook]);
   function openVibe(vibe: string) { setActiveVibe(vibe); setQuery(""); setView("search"); }
   function openEmbeddedPage(title: string, url: string) {
-    setEmbeddedPage({ title, url, returnView: view === "webpage" ? "home" : view });
-    setView("webpage");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    visit({ view: "webpage", page: { title, url } });
   }
-  function renderBookRow(items: Book[], withRank = false) {
+  function renderBookRow(items: Book[]) {
     if (loading) return <LoadingShelf />;
-    return <div className="book-row">{items.map((book, index) => <BookCard key={book.id} book={book} rank={withRank ? index + 1 : undefined} status={shelf[book.id]} favorite={favorites.includes(book.id)} onStatusChange={updateShelfStatus} onOpen={openBook} onQuickSave={quickSave} />)}</div>;
+    return <div className="book-row">{items.map(book => <BookCard key={book.id} book={book} status={shelf[book.id]} favorite={favorites.includes(book.id)} onStatusChange={updateShelfStatus} onOpen={openBook} onQuickSave={quickSave} />)}</div>;
+  }
+
+  function renderTrending(full: boolean) {
+    if (loading) return <LoadingShelf />;
+    if (rankingError || loadError) return <p role="status">Trending couldn't load. <button type="button" className="embedded-back" onClick={() => setContentRevision(value => value + 1)}>Try again</button></p>;
+    if (!rankedBooks.length) return <p role="status">No weekly rankings are available yet.</p>;
+    const items = full ? rankedBooks : rankedBooks.slice(0, 10);
+    return <div className={full ? "book-grid" : "book-row"}>
+      {items.map(({ book, rank }) => <BookCard key={book.id} book={book} rank={rank}
+        status={shelf[book.id]} favorite={favorites.includes(book.id)} onStatusChange={updateShelfStatus}
+        onOpen={openBook} onQuickSave={quickSave} />)}
+    </div>;
+  }
+
+  function trendingScreen() {
+    return <section className="screen-section" aria-label="Trending now">
+      <div className="screen-intro">
+        <p className="eyebrow">Weekly rankings</p>
+        <h1>Trending now</h1>
+      </div>
+      {renderTrending(true)}
+    </section>;
   }
 
   function homeScreen() {
     return <>
-      <div className="app-promo-banner">
-       <button  type="button"  className="app-promo-link"aria-label="Open featured promotion"  onClick={() => window.open("https://www.brae.website/", "_blank", "noopener,noreferrer")}
-
-          <img className="app-promo-image app-promo-desktop" src="https://njgprucvnayyiooiftaw.supabase.co/storage/v1/object/public/ads/BRAE-Banner-1920.png" alt="Featured promotion" />
-          <img className="app-promo-image app-promo-mobile" src="https://njgprucvnayyiooiftaw.supabase.co/storage/v1/object/public/ads/BRAE-Banner-1080.png" alt="Featured promotion" />
-        </button>
-      </div>
       <section className="discovery-hero">
         <div className="hero-orbit" aria-hidden="true"><Sparkles size={18} /></div>
         <p className="eyebrow">Black indie books, curated by mood</p>
         <h1>Where Black indie stories get found.</h1>
         <div className="hero-actions">
-          <button type="button" className="hero-search" onClick={() => setView("search")}><Search size={19} /><span>Search by title, author, genre, or vibe</span></button>
+          <button type="button" className="hero-search" onClick={() => { setView("search"); requestAnimationFrame(() => searchRef.current?.focus({preventScroll: true})); }}><Search size={19} /><span>Search by title, author, genre, or vibe</span></button>
           <button type="button" className="discover-more-button" onClick={() => openDiscover()}><Sparkles size={18} /> Discover More</button>
         </div>
         <div className="hero-stats"><span><strong>{books.length || "—"}</strong> books on the shelf</span><span><strong>{authors.length || "—"}</strong> Black indie authors</span></div>
       </section>
       <section className="content-section first-section">
-        <SectionHeading eyebrow="Weekly rankings" title="Trending now" action={{ label: "See all", onClick: () => openDiscover("trending") }} />
-        {renderBookRow(rankedBooks, true)}
+        <SectionHeading eyebrow="Weekly rankings" title="Trending now" action={{ label: "See all", onClick: () => setView("trending") }} />
+        {renderTrending(false)}
       </section>
       <section className="content-section vibe-section">
         <SectionHeading eyebrow="Browse by vibe" title="What are you in the mood for?" />
@@ -558,7 +835,11 @@ export default function BlkShelfApp() {
     </>;
   }
 
-  function discoverScreen() {
+  function discoverScreen(id: number) {
+    const discoverMode = discoverModes[id] ?? "all";
+    function setDiscoverMode(mode: DiscoverMode) {
+      setDiscoverModes(modes => ({ ...modes, [id]: mode }));
+    }
     const labels: Record<DiscoverMode, string> = { all: "All books", trending: "Trending", new: "New releases", upcoming: "Upcoming" };
     const ranking: Record<DiscoverMode, string> = { all: "", trending: "trending", new: "new-releases", upcoming: "upcoming-releases" };
     const url = `/mirror/library.html?view=discover${ranking[discoverMode] ? `&ranking=${ranking[discoverMode]}` : ""}`;
@@ -596,9 +877,20 @@ export default function BlkShelfApp() {
     </section>;
   }
 
+  const spaceCatalog = {
+    books, authors, saved:shelf,
+    onBook:(id:string) => {
+      const item = books.find(b=>b.id===id);
+      if (item) openBook(item);
+    },
+    onAuthor:(id:string) => openEmbeddedPage(authors.find(a=>a.id===id)?.name||"Author",`/mirror/author.html?id=${encodeURIComponent(id)}&source=app`),
+    want:(id:string) => { void persistShelfAction({bookId:id,status:"Want to Read"}); },
+  };
+
   function profileScreen() {
     return <section className="screen-section profile-screen">
-      <div className="profile-hero"><img src={LOGO} alt="The BLK Shelf seal" /><p className="eyebrow">The BLK Shelf</p><h1>Built for Black indie stories to be found.</h1><p>Discover by mood, story, genre, and the voices traditional algorithms overlook.</p></div>
+      {readerSession ? <MySpace key={readerSession.user.id} session={readerSession} catalog={spaceCatalog}/> :
+        <div className="profile-hero"><img src={LOGO} alt="The BLK Shelf seal" /><p className="eyebrow">The BLK Shelf</p><h1>My ShelfSpace</h1><p>Sign in to design a reader profile, pick your Top 5 and share a song.</p></div>}
       <div className="reader-account-card">
         {!authReady ? <><div className="account-icon"><LoaderCircle size={23} className="spin" /></div><div className="account-copy"><strong>Checking your account…</strong><p>Getting your shelf ready.</p></div></> : readerSession ? <><div className="account-avatar">{readerDisplayName(readerSession).charAt(0).toUpperCase()}</div><div className="account-copy"><span>Reader account</span><strong>{readerDisplayName(readerSession)}</strong><p>{readerSession.user.email}</p></div><button type="button" className="account-quiet-button" onClick={() => void handleSignOut()}><LogOut size={16} /> Log out</button></> : <><div className="account-icon"><Star size={23} /></div><div className="account-copy"><span>Reader account</span><strong>Save your next favorite</strong><p>Build a shelf that follows you everywhere.</p></div><div className="account-actions"><button type="button" className="primary-button" onClick={() => openAuth("signup")}><UserRound size={16} /> Create account</button><button type="button" className="account-quiet-button" onClick={() => openAuth("login")}><LogIn size={16} /> Log in</button></div></>}
       </div>
@@ -619,25 +911,15 @@ export default function BlkShelfApp() {
     setProfileRevision((value) => value + 1);
   }
 
-  function embeddedScreen(title: string, url: string, returnView?: View, showPromo = false) {
+  function embeddedScreen(title: string, url: string, returnView?: View) {
     return <section className="embedded-screen">
       <div className="embedded-screen-bar">
-        {returnView ? <button type="button" className="embedded-back" onClick={() => setView(returnView)}><ArrowLeft size={17} /> Back</button> : null}
         <div><p className="eyebrow">Inside The BLK Shelf app</p><h1>{title}</h1></div>
       </div>
-      <iframe className="embedded-site-frame" src={url} title={title} sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerPolicy="strict-origin-when-cross-origin" onLoad={(event) => {
+      <iframe key={url} className="embedded-site-frame" src={url} title={title} sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerPolicy="strict-origin-when-cross-origin" onLoad={(event) => {
         const document = event.currentTarget.contentDocument;
         if (!document?.documentElement) return;
-        const syncPromo = () => {
-          const promo = document.querySelector<HTMLElement>(".header-promo-banner");
-          if (!promo) return false;
-          promo.style.display = showPromo ? "" : "none";
-          return true;
-        };
-        if (!syncPromo()) {
-          const observer = new MutationObserver(() => { if (syncPromo()) observer.disconnect(); });
-          observer.observe(document.documentElement, { childList: true, subtree: true });
-        }
+        connectReaderLinks(document, openEmbeddedPage, back);
       }} />
     </section>;
   }
@@ -650,21 +932,55 @@ export default function BlkShelfApp() {
     { id: "shelf", label: "My Shelf", icon: LibraryBig },
     { id: "profile", label: "Profile", icon: UserRound },
   ];
-  const activeDetail = detail || (selectedBook ? { ...selectedBook, description: "", links: [] } : null);
+  const activeDetail: BookDetail | null = selectedBook ? (detail?.id === selectedBook.id ? detail : { ...selectedBook, description: "", links: [] }) : null;
+  // Keep the underlying DOM (including iframe state) through detail visits.
+  // Bound retained frames on longer reading trails.
+  const screens = path.filter(item => !item.book).slice(-6);
+  const visible = screens[screens.length - 1];
+  function showScreen(item: Visit) {
+    switch (item.view) {
+      case "home": return homeScreen();
+      case "trending": return trendingScreen();
+      case "discover": return discoverScreen(item.id);
+      case "search": return searchScreen();
+      case "authors": return embeddedScreen("Author Directory", "/mirror/author-directory.html");
+      case "events": return embeddedScreen("Events", "/mirror/events.html");
+      case "randomizer": return embeddedScreen("Book Randomizer", "/mirror/randomizer.html");
+      case "shelf": return shelfScreen();
+      case "profile": return profileScreen();
+      case "space": return item.address ? <SharedSpace address={item.address} session={readerSession} catalog={spaceCatalog}
+        profile={()=>setView("profile")} loading={loading} loadError={loadError}/> : null;
+      case "webpage": return item.page ? embeddedScreen(item.page.title, item.page.url) : null;
+    }
+  }
+  function backButton() {
+    return <button type="button" className="embedded-back" style={{minHeight: 44, maxWidth: "min(54vw, 18rem)"}} onClick={back}>
+      <ArrowLeft size={18} style={{flexShrink: 0}} aria-hidden="true" />
+      <span style={{whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}}>Back to {backLabel}</span>
+    </button>;
+  }
 
   return <main className="app-frame">
     <header className="app-header">
-      <button type="button" className="brand-button" onClick={() => setView("home")}><img src={LOGO} alt="" /><span><strong>THE BLK SHELF</strong><small>Black stories. Center shelf.</small></span></button>
+      {previous && view !== "home" ? <div style={{display:"flex", alignItems:"center", gap:8}}>
+        <button type="button" className="brand-button" aria-label="Home" onClick={() => setView("home")}><img src={LOGO} alt="" /></button>
+        {backButton()}
+      </div> : <button type="button" className="brand-button" onClick={() => setView("home")}><img src={LOGO} alt="" /><span><strong>THE BLK SHELF</strong><small>Black stories. Center shelf.</small></span></button>}
       <button type="button" className="website-link" onClick={() => openEmbeddedPage("The BLK Shelf", "/mirror/index.html")}>Full site <ChevronRight size={14} /></button>
     </header>
     <div className="app-content">
       {loadError ? <div className="data-notice"><LoaderCircle size={18} /> The live shelf is taking a minute. Try refreshing shortly.</div> : null}
-      {view === "home" ? homeScreen() : null}{view === "discover" ? discoverScreen() : null}{view === "search" ? searchScreen() : null}{view === "authors" ? embeddedScreen("Author Directory", "/mirror/author-directory.html", undefined, true) : null}{view === "events" ? embeddedScreen("Events", "/mirror/events.html", undefined, true) : null}{view === "randomizer" ? embeddedScreen("Book Randomizer", "/mirror/randomizer.html") : null}{view === "shelf" ? shelfScreen() : null}{view === "profile" ? profileScreen() : null}{view === "webpage" && embeddedPage ? embeddedScreen(embeddedPage.title, embeddedPage.url, embeddedPage.returnView) : null}
+      {screens.map(item => <div key={item.id} data-shelf-screen={item.id} hidden={item.id !== visible.id}>
+        {showScreen(item)}
+      </div>)}
     </div>
     <nav className="bottom-nav" aria-label="App navigation">{navItems.map((item) => { const Icon = item.icon; return <button type="button" key={item.id} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined} aria-label={item.id === "shelf" && authorReleases.length ? `My Shelf, ${authorReleases.length} upcoming books from favorite authors` : item.label}><Icon size={20} strokeWidth={view === item.id ? 2.5 : 1.8} />{item.id === "shelf" && authorReleases.length ? <b className="shelf-update-badge">{authorReleases.length > 99 ? "99+" : authorReleases.length}</b> : null}<span>{item.label}</span></button>; })}</nav>
-    <Sheet open={Boolean(selectedBook)} onOpenChange={(open) => { if (!open) setSelectedBook(null); }}>
-      <SheetContent side="right" className="book-sheet">
+    <Sheet open={Boolean(selectedBook)} onOpenChange={(open) => { if (!open && selectedBook) back(); }}>
+      <SheetContent side="right" className="book-sheet" onCloseAutoFocus={event => event.preventDefault()}>
         {activeDetail ? <div className="sheet-scroll">
+          <div style={{ position:"sticky", top:0, zIndex:4, padding:"0.75rem 1rem", background:"#211710", borderBottom:"1px solid var(--line)" }}>
+            {backButton()}
+          </div>
           <SheetHeader className="detail-header">
             <div className="detail-cover"><img src={activeDetail.cover} alt={`${activeDetail.title} cover`} onError={(event) => { event.currentTarget.src = DEFAULT_COVER; }} /></div>
             <div className="detail-title-block"><p className="eyebrow">{activeDetail.genre}</p><SheetTitle>{activeDetail.title}</SheetTitle><SheetDescription>by {activeDetail.author}</SheetDescription>{activeDetail.releaseDate ? <p className="release-date">{dateLabel(activeDetail.releaseDate)}</p> : null}</div>
@@ -672,14 +988,14 @@ export default function BlkShelfApp() {
           <div className="detail-body">
             <button type="button" className={`detail-favorite ${favorites.includes(activeDetail.id) ? "is-saved" : ""}`} aria-pressed={favorites.includes(activeDetail.id)} onClick={() => quickSave(activeDetail)}><Heart size={19} fill={favorites.includes(activeDetail.id) ? "currentColor" : "none"} />{favorites.includes(activeDetail.id) ? "Favorited" : "Add to Favorites"}</button>
             <div className="shelf-control"><label htmlFor="shelf-status">My Shelf</label><ShelfPicker title={activeDetail.title} status={shelf[activeDetail.id]} id="shelf-status" onChange={(value) => updateShelfStatus(activeDetail, value)} /></div>
-            {activeDetail.authorId ? <button type="button" className="detail-author-button" onClick={() => { setSelectedBook(null); openEmbeddedPage(activeDetail.author, `/mirror/author.html?id=${encodeURIComponent(activeDetail.authorId)}&source=app`); }}>About the author: {activeDetail.author}</button> : null}
+            {activeDetail.authorId ? <button type="button" className="detail-author-button" onClick={() => { openEmbeddedPage(activeDetail.author, `/mirror/author.html?id=${encodeURIComponent(activeDetail.authorId)}&source=app`); }}>About the author: {activeDetail.author}</button> : null}
             {activeDetail.authorId ? authorHeart(activeDetail.authorId, activeDetail.author) : null}
             {detailLoading ? <div className="detail-loading"><Skeleton className="detail-line" /><Skeleton className="detail-line" /><Skeleton className="detail-line short" /></div> : <>
               {activeDetail.description ? <section className="detail-section"><h3>About this book</h3><p>{activeDetail.description}</p></section> : null}
               <section className="detail-section"><h3>Vibes & details</h3><div className="detail-tags">{[...activeDetail.vibes, ...activeDetail.subGenres, activeDetail.spice, activeDetail.ageRange, activeDetail.representation].filter(Boolean).map((tag) => <span key={tag}>{tag}</span>)}</div><dl className="detail-facts">{activeDetail.seriesName ? <><dt>Series</dt><dd>{activeDetail.seriesName}</dd></> : null}{activeDetail.formats ? <><dt>Formats</dt><dd>{activeDetail.formats}</dd></> : null}{activeDetail.pageCount ? <><dt>Length</dt><dd>{activeDetail.pageCount} pages</dd></> : null}</dl></section>
               {activeDetail.links.length ? <section className="detail-section"><h3>Where to buy</h3><div className="buy-links">{activeDetail.links.map((link) => <a key={link.label} href={link.url} target="_blank" rel="noreferrer">{link.label} <ExternalLink size={15} /></a>)}</div><p className="affiliate-note">Some retailer links may be affiliate links.</p></section> : null}
             </>}
-            <BookReviews key={`${activeDetail.id}-${readerSession?.user.id || "public"}`} bookId={activeDetail.id} session={readerSession} onLogin={() => openAuth("login")} onProfile={() => { setSelectedBook(null); setView("profile"); }} />
+            <BookReviews key={`${activeDetail.id}-${readerSession?.user.id || "public"}`} bookId={activeDetail.id} session={readerSession} onLogin={() => openAuth("login")} onProfile={() => { setView("profile"); }} />
           </div>
         </div> : null}
       </SheetContent>
@@ -687,24 +1003,28 @@ export default function BlkShelfApp() {
     <Dialog open={Boolean(reviewBookId)} onOpenChange={(open) => { if (!open) closeReviewDialog(); }}><DialogContent className="reader-auth-dialog review-dialog"><DialogHeader><DialogTitle>{books.find((book) => book.id === reviewBookId)?.title || "Book ratings & reviews"}</DialogTitle><DialogDescription>Ratings and reviews from readers of The BLK Shelf.</DialogDescription></DialogHeader>{reviewBookId ? <BookReviews key={`${reviewBookId}-${readerSession?.user.id || "public"}`} bookId={reviewBookId} session={readerSession} onLogin={() => openAuth("login")} onProfile={() => { closeReviewDialog(); setView("profile"); }} /> : null}</DialogContent></Dialog>
     <Dialog open={Boolean(manageBookId)} onOpenChange={(open) => { if (!open) setManageBookId(null); }}><DialogContent className="reader-auth-dialog shelf-manager-dialog"><DialogHeader><DialogTitle>{books.find((book) => book.id === manageBookId)?.title || "Save this book"}</DialogTitle><DialogDescription>Keep Favorites and your reading progress together.</DialogDescription></DialogHeader>{manageBookId ? <div className="social-open-actions"><button type="button" className={`detail-favorite ${favorites.includes(manageBookId) ? "is-saved" : ""}`} aria-pressed={favorites.includes(manageBookId)} onClick={() => { const bookId = manageBookId; setManageBookId(null); void persistShelfAction({ bookId, favorite: !favorites.includes(bookId) }); }}><Heart size={19} fill={favorites.includes(manageBookId) ? "currentColor" : "none"} />{favorites.includes(manageBookId) ? "Remove from Favorites" : "Add to Favorites"}</button><div className="shelf-manager-selection"><label htmlFor="manage-shelf-status">Reading status</label><ShelfPicker id="manage-shelf-status" title={books.find((book) => book.id === manageBookId)?.title || "this book"} status={shelf[manageBookId]} onChange={(value) => { const bookId = manageBookId; setManageBookId(null); void persistShelfAction({ bookId, status: value === "remove" ? null : value as ShelfStatus }); }} /></div></div> : null}</DialogContent></Dialog>
     <Dialog open={Boolean(socialLink)} onOpenChange={(open) => { if (!open) setSocialLink(null); }}><DialogContent className="reader-auth-dialog"><DialogHeader><DialogTitle>Open {socialLink?.label}</DialogTitle><DialogDescription>Your phone may open the installed app. If it doesn’t, this link opens the same profile in your browser.</DialogDescription></DialogHeader>{socialLink ? <div className="social-open-actions"><a className="primary-button" href={socialLink.url} target="_blank" rel="noopener noreferrer">Open {socialLink.label} (app or browser)</a><button type="button" className="account-quiet-button" onClick={() => { void navigator.clipboard.writeText(socialLink.url).then(() => toast.success("Profile link copied"), () => toast.error("Couldn't copy the link. Please open it instead.")); }}>Copy profile link</button></div> : null}</DialogContent></Dialog>
-    <Dialog open={authDialogOpen} onOpenChange={(open) => { setAuthDialogOpen(open); if (!open) setPendingShelfAction(null); }}>
+    <Dialog open={authDialogOpen} onOpenChange={(open) => { if (!open && (authBusy || recoveryActive.current)) return; setAuthDialogOpen(open); if (!open) setPendingShelfAction(null); }}>
       <DialogContent className="reader-auth-dialog">
         <DialogHeader>
           <div className="auth-mark"><LockKeyhole size={22} /></div>
-          <DialogTitle>{authMode === "signup" ? "Create your reader account" : "Welcome back"}</DialogTitle>
-          <DialogDescription>{authMode === "signup" ? "Save books, build your Favorites, and keep your shelf on every device." : "Log in to pick up right where you left off."}</DialogDescription>
+          <DialogTitle>{authMode === "reset" ? "Choose a new password" : authMode === "forgot" ? "Reset your password" : authMode === "signup" ? "Create your reader account" : "Welcome back"}</DialogTitle>
+          <DialogDescription>{authMode === "reset" ? "Choose a new password for your existing reader account." : authMode === "forgot" ? "Enter your account email to receive a secure reset link." : authMode === "signup" ? "Save books, build your Favorites, and keep your shelf on every device." : "Log in to pick up right where you left off."}</DialogDescription>
         </DialogHeader>
-        <div className="auth-mode-switch" role="group" aria-label="Account action">
+        {authMode === "login" || authMode === "signup" ? <div className="auth-mode-switch" role="group" aria-label="Account action">
           <button type="button" disabled={authBusy || resendBusy} className={authMode === "signup" ? "active" : ""} onClick={() => { setAuthMode("signup"); setAuthError(""); setAuthNotice(""); }}>Create account</button>
           <button type="button" disabled={authBusy || resendBusy} className={authMode === "login" ? "active" : ""} onClick={() => { setAuthMode("login"); setAuthError(""); setAuthNotice(""); }}>Log in</button>
-        </div>
+        </div> : null}
         <form className="auth-form" onSubmit={submitAuth}>
           {authMode === "signup" ? <label><span>Name</span><input value={authName} onChange={(event) => setAuthName(event.target.value)} autoComplete="name" placeholder="Your name" /></label> : null}
-          <label><span>Email</span><input type="email" disabled={resendBusy || authBusy} value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} autoComplete="email" placeholder="reader@email.com" /></label>
-          <label><span>Password</span><input type="password" value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} autoComplete={authMode === "signup" ? "new-password" : "current-password"} placeholder="At least 8 characters" /></label>
+          {authMode !== "reset" ? <label><span>Email</span><input type="email" disabled={resendBusy || authBusy} value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} autoComplete="email" placeholder="reader@email.com" /></label> : null}
+          {authMode !== "forgot" ? <label><span>{authMode === "reset" ? "New password" : "Password"}</span><input type="password" disabled={authBusy} value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} autoComplete={authMode === "login" ? "current-password" : "new-password"} placeholder="At least 8 characters" /></label> : null}
+          {authMode === "reset" ? <label><span>Confirm new password</span><input type="password" disabled={authBusy} value={authConfirmPassword} onChange={(event) => setAuthConfirmPassword(event.target.value)} autoComplete="new-password" placeholder="Repeat your new password" /></label> : null}
+          {authMode === "login" ? <button className="auth-resend-button" type="button" disabled={authBusy || resendBusy} onClick={() => { setAuthMode("forgot"); setAuthPassword(""); setAuthError(""); setAuthNotice(""); }}>Forgot password?</button> : null}
           {authError ? <p className="auth-message auth-error" role="alert">{authError}</p> : null}
           {authNotice ? <p className="auth-message auth-notice" role="status">{authNotice}</p> : null}
-          <button type="submit" className="auth-submit" disabled={authBusy || resendBusy}>{authBusy ? <><LoaderCircle size={17} className="spin" /> One moment…</> : authMode === "signup" ? "Create my account" : "Log in"}</button>
+          <button type="submit" className="auth-submit" disabled={authBusy || resendBusy || (authMode === "forgot" && resendSeconds > 0)}>{authBusy ? <><LoaderCircle size={17} className="spin" /> One moment…</> : authMode === "reset" ? "Update password" : authMode === "forgot" ? resendSeconds > 0 ? `Send again (${resendSeconds}s)` : "Send reset link" : authMode === "signup" ? "Create my account" : "Log in"}</button>
+          {authMode === "forgot" ? <button type="button" className="auth-resend-button" disabled={authBusy} onClick={() => { setAuthMode("login"); setAuthError(""); setAuthNotice(""); }}>Back to log in</button> : null}
+          {authMode === "reset" ? <button type="button" className="auth-resend-button" disabled={authBusy} onClick={cancelRecovery}>Cancel and request a new link</button> : null}
         </form>
         {authMode === "login" ? <div className="auth-resend"><p>Still waiting for your confirmation email? Enter the email you signed up with above.</p><button type="button" className="auth-resend-button" disabled={authBusy || resendBusy || resendSeconds > 0 || !authEmail.trim()} onClick={() => void resendConfirmation()}>{resendBusy ? <><LoaderCircle size={17} className="spin" /> Sending…</> : resendSeconds > 0 ? `Resend confirmation email (${resendSeconds}s)` : "Resend confirmation email"}</button></div> : null}
         <p className="auth-footnote">Browsing stays public. Log in to save books, rate them, or publish a review.</p>
