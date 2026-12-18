@@ -56,8 +56,8 @@ type Screen = { view: View; page?: { title: string; url: string }; book?: Book; 
 type Visit = Screen & { id: number; top: number; sheetTop: number; rows: number[] };
 const screenNames: Record<View, string> = {
   home: "Home", trending: "Trending", search: "Search", discover: "Discover",
-  authors: "Authors", events: "Events", randomizer: "Randomizer", shelf: "My Shelf",
-  profile: "Profile", webpage: "Previous page", space: "ShelfSpace",
+  authors: "Authors", events: "Events", randomizer: "Randomizer", shelf: "Reading List",
+  profile: "My Shelf", webpage: "Previous page", space: "Reader profile",
 };
 
 // Only the visit number goes into browser history. Keep the reading trail in memory.
@@ -890,7 +890,7 @@ export default function BlkShelfApp() {
 
   function shelfScreen() {
     return <section className="screen-section">
-      <div className="screen-intro"><p className="eyebrow">My Shelf</p><h1>Your reading stays with you.</h1><p>Save what caught your eye, then move it as you read.</p></div>
+      <div className="screen-intro"><p className="eyebrow">Reading List</p><h1>Your reading stays with you.</h1><p>Save what caught your eye, then move it as you read.</p></div>
       {!readerSession ? <div className="shelf-sync-card"><LockKeyhole size={22} /><div><strong>Log in to keep your shelf</strong><p>Your saved books and Favorites will follow you across every device.</p></div><button type="button" onClick={() => openAuth("signup")}>Create account</button></div> : null}
       <div className="shelf-summary">{shelfCounts.map(({ status, count }) => <div key={status}><strong>{count}</strong><span>{status === "Finished" ? "Read" : status}</span></div>)}</div>
       {readerSession ? <section className="author-updates" aria-label="Updates from favorite authors">
@@ -919,7 +919,7 @@ export default function BlkShelfApp() {
   function profileScreen() {
     return <section className="screen-section profile-screen">
       {readerSession ? <MySpace key={readerSession.user.id} session={readerSession} catalog={spaceCatalog}/> :
-        <div className="profile-hero"><img src={LOGO} alt="The BLK Shelf seal" /><p className="eyebrow">The BLK Shelf</p><h1>My ShelfSpace</h1><p>Sign in to design a reader profile, pick your Top 5 and share a song.</p></div>}
+        <div className="profile-hero"><img src={LOGO} alt="The BLK Shelf seal" /><p className="eyebrow">The BLK Shelf</p><h1>My Shelf</h1><p>Sign in to design a reader profile, pick your Top 5 and share a song.</p></div>}
       <div className="reader-account-card">
         {!authReady ? <><div className="account-icon"><LoaderCircle size={23} className="spin" /></div><div className="account-copy"><strong>Checking your account…</strong><p>Getting your shelf ready.</p></div></> : readerSession ? <><div className="account-avatar">{readerDisplayName(readerSession).charAt(0).toUpperCase()}</div><div className="account-copy"><span>Reader account</span><strong>{readerDisplayName(readerSession)}</strong><p>{readerSession.user.email}</p></div><button type="button" className="account-quiet-button" onClick={() => void handleSignOut()}><LogOut size={16} /> Log out</button></> : <><div className="account-icon"><Star size={23} /></div><div className="account-copy"><span>Reader account</span><strong>Save your next favorite</strong><p>Build a shelf that follows you everywhere.</p></div><div className="account-actions"><button type="button" className="primary-button" onClick={() => openAuth("signup")}><UserRound size={16} /> Create account</button><button type="button" className="account-quiet-button" onClick={() => openAuth("login")}><LogIn size={16} /> Log in</button></div></>}
       </div>
@@ -958,8 +958,8 @@ export default function BlkShelfApp() {
     { id: "authors", label: "Authors", icon: UsersRound },
     { id: "events", label: "Events", icon: CalendarDays },
     { id: "randomizer", label: "Randomizer", icon: Dices },
-    { id: "shelf", label: "My Shelf", icon: LibraryBig },
-    { id: "profile", label: "Profile", icon: UserRound },
+    { id: "shelf", label: "Reading List", icon: LibraryBig },
+    { id: "profile", label: "My Shelf", icon: UserRound },
   ];
   const activeDetail: BookDetail | null = selectedBook ? (detail?.id === selectedBook.id ? detail : { ...selectedBook, description: "", links: [] }) : null;
   // Keep the underlying DOM (including iframe state) through detail visits.
