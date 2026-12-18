@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUp, Check, ChevronRight, Copy, Heart, Music2, Pencil, Plus, Share2, X } from "lucide-react";
 import { readerApi } from "@/lib/reader-api-client";
 import type { ReaderSession } from "@/lib/reader-auth";
 import { blank, palettes, patterns, fonts, music, linkFor, safeSettings, type Space, type Settings, type Owner, type Shared, type Mode } from "@/lib/shelfspace";
-import { CousinButton } from "./shelf-social";
+import { KinButton, ProfileKin } from "./shelf-social";
 import { ReadingGoals, SharedReadingGoals } from "./reading-goals";
 import "./shelfspace.css";
 
@@ -31,8 +31,8 @@ function Song({url}:{url:string}) {
         <a href={track.href} target="_blank" rel="noopener noreferrer">Listen on {track.service} ↗</a></>}
   </div>;
 }
-export function SpaceCard({profile,catalog,visitor=false,preview=false,common=[]}:{
-  profile:Shared; catalog:Catalog; visitor?:boolean; preview?:boolean; common?:string[];
+export function SpaceCard({profile,catalog,visitor=false,preview=false,common=[],kin}:{
+  profile:Shared; catalog:Catalog; visitor?:boolean; preview?:boolean; common?:string[]; kin?:ReactNode;
 }) {
   const {handle,card:c}=profile;
   const [quote,setQuote]=useState(0);
@@ -58,6 +58,7 @@ export function SpaceCard({profile,catalog,visitor=false,preview=false,common=[]
       <div className="ss-avatar">{c.avatar ? <img alt="" src={c.avatar}/> : <span>{Array.from(c.name.trim()||"R")[0].toUpperCase()}</span>}</div>
       {c.mood && <div className="ss-mood">✦ &nbsp;{c.mood}</div>}
       <h2>{c.name||"Your name"}</h2><div className="ss-handle">@{handle||"yourhandle"}</div>
+      {kin}
       {c.bio && <p className="ss-bio">{c.bio}</p>}
       <div className="ss-tags">{c.genres.split(",").map(s=>s.trim()).filter(Boolean).slice(0,8).map((g,i)=><span key={i}>{g}</span>)}</div>
       {c.song && <Song key={c.song} url={c.song}/>}
@@ -130,11 +131,10 @@ export function SharedSpace({address,session,catalog,profile,loading,loadError,l
   },[session?.access_token]);
   const shared = mine && data && mine.handle!==data.handle ? data.card.books.filter(id=>mine.card.books.includes(id)) : [];
   return <section className="ss ss-public">
-    {error?<><p role="alert">{error} <button className="ss-btn" onClick={()=>retry(v=>v+1)}>Try again</button></p>{address.handle&&<CousinButton privateLookup handle={address.handle} session={session} owner={mine?.handle} login={login} onRefresh={()=>retry(v=>v+1)}/>}</>:
+    {error?<><p role="alert">{error} <button className="ss-btn" onClick={()=>retry(v=>v+1)}>Try again</button></p>{address.handle&&<KinButton privateLookup handle={address.handle} session={session} owner={mine?.handle} login={login} onRefresh={()=>retry(v=>v+1)}/>}</>:
       !data || loading ? <p role="status">Opening profile…</p>:
       <>{loadError && <p>Some books may not be available right now.</p>}
-        {address.handle&&<CousinButton handle={data.handle} session={session} owner={mine?.handle} login={login}/>}
-        <SpaceCard profile={data} visitor catalog={catalog} common={shared}/>
+        <SpaceCard profile={data} visitor catalog={catalog} common={shared} kin={<ProfileKin session={session} address={address} owner={mine?.handle} login={login}/>}/>
         <SharedReadingGoals address={address}/>
       </>}
     <button type="button" className="ss-btn ss-primary" onClick={profile}>Go to my profile <ChevronRight size={16}/></button>
@@ -280,10 +280,10 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
             {Object.entries(modes).map(([value,label])=><option key={value} value={value}>{label}</option>)}
           </select>
         </label>
-        <p>{draft.visibility==="private"?"Only you and approved cousins. People must request access by exact username; changing from public requires existing cousins to request approval.":draft.visibility==="public"?
-          "Anyone can view your profile by username and signed-in readers can add you as a cousin instantly.": "Anyone with the link can view and forward it. Your handle alone won’t open it."}</p>
+        <p>{draft.visibility==="private"?"Only you and approved Kin. People must request access by exact username; changing from public requires existing Kin to request approval.":draft.visibility==="public"?
+          "Anyone can view your profile by username and signed-in readers can add you as Kin instantly.": "Anyone with the link can view and forward it. Your handle alone won’t open it."}</p>
         {original?.visibility==="link" && draft.visibility==="link" && <label className="ss-check"><input type="checkbox" checked={rotate} onChange={e=>rotateLink(e.target.checked)}/> Replace my link and disable the old one on save</label>}
-        <small>Your full shelf, account email and review history stay off this page. Only include details and photos you want to share.</small>
+        <small>Your full shelf, account email and review history stay off this page. Only book and review counts are shown. Only include details and photos you want to share.</small>
       </fieldset>
       {problem && <p role="alert">{problem}</p>}
       <div className="ss-actions">
@@ -295,7 +295,7 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
   </div>;
 }
 
-export function MySpace({session,catalog}:{session:ReaderSession;catalog:Catalog}) {
+export function MySpace({session,catalog,openReader}:{session:ReaderSession;catalog:Catalog;openReader:(handle:string)=>void}) {
   const [data,setData]=useState<Owner|null|undefined>(undefined);
   const [editing,edit]=useState(false);
   const [error,say]=useState("");
@@ -323,7 +323,7 @@ export function MySpace({session,catalog}:{session:ReaderSession;catalog:Catalog
         </div>
         {notice && <p role="status">{notice}</p>}
         {url && <Share key={url} url={url}/>}
-        {data ? <SpaceCard profile={data} catalog={catalog}/> :
+        {data ? <SpaceCard profile={data} catalog={catalog} kin={<ProfileKin session={session} own open={openReader}/>}/> :
           <div className="ss-intro"><span>✦</span><h3>Give your shelf a soundtrack.</h3>
             <p>Pick your five books, the quotes that made you laugh out loud, and a song to play when someone stops by.</p>
             <button className="ss-btn" type="button" onClick={()=>edit(true)}>Design my page <ChevronRight size={16}/></button>
