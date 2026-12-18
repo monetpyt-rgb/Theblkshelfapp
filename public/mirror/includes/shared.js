@@ -189,19 +189,20 @@
       const response = await fetch(`/api/reviews?bookId=${encodeURIComponent(bookId)}`);
       if (!response.ok) throw new Error("unavailable");
       const data = await response.json();
-      summary.textContent = data.count ? `${Number(data.average).toFixed(1)} out of 5 · ${data.count} ${data.count === 1 ? "rating" : "ratings"}` : "No ratings yet.";
+      summary.textContent = data.count ? `${data.count} reader ${data.count === 1 ? "reaction" : "reactions"}` : "No reactions yet.";
+      if (data.count && data.reactions) summary.textContent += ` · ${data.reactions.couldHaveBeenBetter} Could’ve Been Better · ${data.reactions.likedIt} Liked It · ${data.reactions.loveIt} Love It`;
       previews.replaceChildren();
       (data.reviews || []).slice(0, 3).forEach(review => {
         const article = document.createElement("article");
         const isPublic = typeof review.profileHandle === "string" && /^[a-z0-9][a-z0-9_]{2,23}$/.test(review.profileHandle);
         const name = document.createElement(isPublic ? "button" : "strong");
-        name.textContent = `${review.displayName || "Reader"} · ${review.rating}/5 stars`;
+        name.textContent = `${review.displayName || "Reader"} · ${review.rating <= 3 ? "Could’ve Been Better" : review.rating === 4 ? "Liked It" : "Love It"}`;
         if(isPublic){
           name.type="button";name.className="app-review-profile";
           name.addEventListener("click",()=>window.parent.postMessage({type:"blk-shelf-open-reader",handle:review.profileHandle},window.location.origin));
         }
         const text = document.createElement("p");
-        text.textContent = review.review || "Rating only";
+        text.textContent = review.review || "Reaction only";
         article.appendChild(name); article.appendChild(text); previews.appendChild(article);
       });
     } catch {
@@ -335,13 +336,13 @@
         section.className = "app-book-reviews";
         section.dataset.reviewBookId = bookId;
         const heading = document.createElement("h2");
-        heading.textContent = "Ratings & reviews";
+        heading.textContent = "Reactions & reviews";
         const button = document.createElement("button");
         button.type = "button";
         button.className = "btn btn-primary";
-        button.textContent = "See ratings & write a review";
+        button.textContent = "See reactions & write a review";
         button.addEventListener("click", () => window.parent.postMessage({ type: "blk-shelf-open-reviews", bookId }, window.location.origin));
-        const summary = document.createElement("p"); summary.className = "app-review-summary"; summary.textContent = "Loading ratings…";
+        const summary = document.createElement("p"); summary.className = "app-review-summary"; summary.textContent = "Loading reactions…";
         const previews = document.createElement("div"); previews.className = "app-review-previews";
         section.appendChild(heading); section.appendChild(summary); section.appendChild(previews); section.appendChild(button); bookMain.appendChild(section);
         void refreshBookReviews(bookId);

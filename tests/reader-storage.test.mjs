@@ -38,7 +38,11 @@ test("Postgres protects each reader, preserves partial shelf updates, and publis
     await db.query("select public.blk_shelf_set_book($1,$2,$3)", ["book-a","Finished",null]);
     await db.query("select public.blk_shelf_set_book($1,$2,$3)", ["book-a",null,true]);
     assert.deepEqual((await db.query("select status,favorite from public.blk_shelf_reader_shelves")).rows,[{status:"Finished",favorite:true}]);
-    const { sentenceCount, reviewError } = await import(localModule("lib/review-rules.ts"));
+    const { sentenceCount, reviewError, reactionLabel, reactionValue } = await import(localModule("lib/review-rules.ts"));
+    assert.deepEqual([1,2,3,4,5].map(reactionValue),[3,3,3,4,5]);
+    assert.deepEqual([1,2,3,4,5].map(reactionLabel),["Could’ve Been Better","Could’ve Been Better","Could’ve Been Better","Liked It","Love It"]);
+    assert.ok(reviewError(3,""));
+    assert.equal(reviewError(4,""),""); assert.equal(reviewError(5,""),"");
     const examples = ["The pacing was slow. I needed more depth.","Dr. Jones was boring.","This... felt slow.",". .","A 2.5 rating. I needed more depth!","e.g. this example is slow.","Émotion was missing. It needed more tension."];
     for (const text of examples) assert.equal((await db.query("select public.blk_shelf_sentence_count($1) as count",[text])).rows[0].count,sentenceCount(text));
     for (const rating of [1,2,3]) {
