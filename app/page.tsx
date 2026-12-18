@@ -692,6 +692,18 @@ export default function BlkShelfApp() {
     void persistShelfAction({ bookId: book.id, status: value === "remove" ? null : value as ShelfStatus });
   }
   function openBook(book: Book) {
+    try {
+      const key = `tracked_book_click_${book.id}`;
+      const last = Number(window.sessionStorage.getItem(key) || 0);
+      if (Date.now() - last > 30 * 60 * 1000) {
+        window.sessionStorage.setItem(key, String(Date.now()));
+        void fetch("https://script.google.com/macros/s/AKfycbym5D02u8oDcYYchQ40wWQLSGrx1FTuqJcjElJnf7AaD7c3CyQS3C2Xy5qMQjxby6v1hQ/exec", {
+          method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "track-click", bookId: book.id, source: "app" }),
+        }).then(response => { if (!response.ok) window.sessionStorage.removeItem(key); })
+          .catch(() => window.sessionStorage.removeItem(key));
+      }
+    } catch { /* Tracking must not block the reader. */ }
     visit({ view, book });
   }
   useEffect(() => {
