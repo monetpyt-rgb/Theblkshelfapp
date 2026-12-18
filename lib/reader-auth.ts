@@ -24,6 +24,15 @@ type AuthPayload = Partial<ReaderSession> & Partial<ReaderUser> & {
   code?: string | number;
 };
 
+class ReaderAuthError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = "ReaderAuthError";
+  }
+}
+
+let sessionRestore: Promise<ReaderSession | null> | null = null;
+
 function authError(payload: AuthPayload, fallback: string) {
   return payload.error_description || payload.msg || payload.message || fallback;
 }
@@ -46,12 +55,12 @@ async function authRequest(path: string, init: RequestInit = {}) {
     if (!response.ok) {
       const code = payload.code || payload.error_code;
       if (code === "email_address_not_authorized") {
-        throw new Error("The email service isn't configured to send confirmation emails to this address yet. Please contact The BLK Shelf.");
+        throw new ReaderAuthError("The email service isn't configured to send confirmation emails to this address yet. Please contact The BLK Shelf.", response.status);
       }
       if (code === "over_email_send_rate_limit") {
-        throw new Error("The confirmation email sending limit has been reached. Please try again later.");
+        throw new ReaderAuthError("The confirmation email sending limit has been reached. Please try again later.", response.status);
       }
-      throw new Error(authError(payload, "We couldn't complete that request."));
+      throw new ReaderAuthError(authError(payload, "We couldn't complete that request."), response.status);
     }
     return payload;
   } catch (error) {
@@ -68,7 +77,7 @@ async function authRequest(path: string, init: RequestInit = {}) {
 }
 
 function toSession(payload: AuthPayload): ReaderSession {
-  if (!payload.access_token || !payload.refresh_token || !payload.user) {
+  if (!payload.access_token || !payload.refresh_token || !payload.user?.id) {
     throw new Error("Your session could not be started. Please try again.");
   }
   return {
@@ -122,14 +131,55 @@ export async function signInReader(email: string, password: string) {
   return session;
 }
 
-export async function restoreReaderSession() {
-  if (typeof window === "undefined") return null;
+function verifiedUser(payload: AuthPayload): ReaderUser {
+  const user = payload.user || payload;
+  if (typeof user.id !== "string" || !user.id) {
+    throw new Error("Your account could not be checked. Please try logging in again.");
+  }
+  return user as ReaderUser;
+}
+
+async function restoreSession() {
+  // Supabase's email confirmation returns tokens in the fragment. Remove them
+  // from the address bar before awaiting requests or showing account errors.
+  const callback = new URLSearchParams(window.location.hash.slice(1));
+  const hasCallback = ["access_token", "refresh_token", "error", "error_code", "error_description"].some(key => callback.has(key));
+  if (hasCallback) {
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`);
+    if (callback.has("error") || callback.has("error_code") || callback.has("error_description")) {
+      throw new Error("That confirmation link has expired or couldn't be completed. Request a new confirmation email and use the latest link.");
+    }
+    const accessToken = callback.get("access_token");
+    const refreshToken = callback.get("refresh_token");
+    if (!accessToken || !refreshToken) {
+      throw new Error("That confirmation link is incomplete. Request a new confirmation email and use the latest link.");
+    }
+    const payload = await authRequest("/user", { headers: { Authorization: `Bearer ${accessToken}` } });
+    const duration = Number(callback.get("expires_in"));
+    const session = toSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      expires_in: Number.isFinite(duration) && duration > 0 ? Math.min(duration, 3600) : 3600,
+      user: verifiedUser(payload),
+    });
+    // Never trust an account ID from the URL or persist an unverified token.
+    saveSession(session);
+    return session;
+  }
+
   const saved = window.localStorage.getItem(AUTH_STORAGE_KEY);
   if (!saved) return null;
 
+  let session: ReaderSession;
   try {
-    let session = JSON.parse(saved) as ReaderSession;
-    if (!session.access_token || !session.refresh_token) throw new Error("Missing session");
+    session = JSON.parse(saved) as ReaderSession;
+    if (!session?.access_token || !session.refresh_token || !Number.isFinite(session.expires_at)) throw new Error("Missing session");
+  } catch {
+    saveSession(null);
+    return null;
+  }
+
+  try {
     if (session.expires_at <= Date.now() + 60_000) {
       const payload = await authRequest("/token?grant_type=refresh_token", {
         method: "POST",
@@ -140,13 +190,31 @@ export async function restoreReaderSession() {
       const payload = await authRequest("/user", {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
-      session.user = payload.user || (payload as ReaderUser);
+      session.user = verifiedUser(payload);
     }
     saveSession(session);
     return session;
-  } catch {
-    saveSession(null);
-    return null;
+  } catch (error) {
+    // A lost connection, server outage or rate limit must not erase the login.
+    if (error instanceof ReaderAuthError && [400, 401, 403].includes(error.status)) {
+      saveSession(null);
+      return null;
+    }
+    throw error;
+  }
+}
+
+export async function restoreReaderSession() {
+  if (typeof window === "undefined") return null;
+  // React can initialize twice; share the result so consuming the URL fragment
+  // once or rotating a refresh token cannot leave the second caller signed out.
+  if (sessionRestore) return sessionRestore;
+  const pending = restoreSession();
+  sessionRestore = pending;
+  try {
+    return await pending;
+  } finally {
+    if (sessionRestore === pending) sessionRestore = null;
   }
 }
 
