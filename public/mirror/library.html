@@ -140,10 +140,12 @@
 
     .library-layout {
       display: grid;
-      grid-template-columns: 320px 1fr;
+      grid-template-columns: 320px minmax(0, 1fr);
       gap: 2rem;
       padding: 3rem 0;
     }
+
+    .library-layout > * { min-width: 0; }
 
     /* FILTERS SIDEBAR */
     .filters {
@@ -258,6 +260,8 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: .65rem;
       margin-bottom: 1.5rem;
       color: var(--muted);
     }
@@ -277,13 +281,12 @@
 
 .shelf-row {
   position: relative;
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(var(--shelf-columns, 2), minmax(0, 1fr));
+  justify-items: center;
   align-items: end;
   gap: 1rem;
-  padding: 2.4rem 1.5rem 1.2rem;
-  min-height: 340px;
-  flex-wrap: nowrap;
+  padding: 1.8rem 1.25rem 1.4rem;
 
   background:
     linear-gradient(180deg, rgba(255,255,255,0.025), transparent 30%),
@@ -335,10 +338,11 @@
     linear-gradient(180deg, rgba(0,0,0,0.2), transparent 20%, transparent 75%, rgba(0,0,0,0.16) 100%);
 }
 
-.book {
+#bookshelf-inject .book {
   position: relative;
-  width: 180px;
-  flex: 0 0 180px;
+  width: 100%;
+  min-width: 0;
+  max-width: 230px;
   cursor: pointer;
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
@@ -389,11 +393,10 @@
     left: 0.25rem;
     padding: 0.18rem 0.28rem;
     border-radius: 999px;
-    font-size: 0.42rem;
+    font-size: 0.58rem;
     letter-spacing: 0.04em;
-    line-height: 1;
+    line-height: 1.2;
     max-width: calc(100% - 0.5rem);
-    white-space: nowrap;
   }
 }
 
@@ -449,8 +452,9 @@
     .pagination {
       display: flex;
       justify-content: center;
-      gap: 1.5rem;
-      margin-top: 4rem;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-top: 2.5rem;
     }
 
     .page-numbers{
@@ -501,7 +505,7 @@
 
         @media (max-width: 1150px) {
       .library-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
     }
 
@@ -600,9 +604,8 @@
       }
 
       .shelf-row {
-        gap: 0.42rem;
-        padding: 1.15rem 0.45rem 0.8rem;
-        min-height: 150px;
+        gap: 0.65rem;
+        padding: 1rem 0.6rem 1rem;
       }
 
       .shelf-row::before {
@@ -614,9 +617,13 @@
         height: 10px;
       }
 
-      .book {
-        width: 62px;
-        flex: 0 0 62px;
+      #bookshelf-inject .book .app-shelf-control {
+        min-width: 0;
+        max-width: 100%;
+        padding: .6rem .4rem;
+        gap: .3rem;
+        font-size: .8rem;
+        overflow-wrap: anywhere;
       }
 
       .book-card {
@@ -847,9 +854,24 @@ const DEFAULT_COVER = `${SUPABASE_URL}/storage/v1/object/public/defaults/cover-d
 const NEW_RELEASE_WINDOW_DAYS = 60;
 
   let page = 1;
-  const booksPerShelf = 5;
-  const shelvesPerCase = 10;
-  const booksPerCase = booksPerShelf * shelvesPerCase;
+  // Keep the same page boundaries when the app's frame or an orientation changes.
+  const booksPerCase = 50;
+  let booksPerShelf = 2;
+
+  function shelfColumns(availableWidth) {
+    if (availableWidth < 260) return 1;
+    if (availableWidth < 510) return 2;
+    if (availableWidth < 740) return 3;
+    return 4;
+  }
+
+  function shelfGroups(books, columns) {
+    const rows = [];
+    for (let start = 0; start < books.length; start += columns) {
+      rows.push(books.slice(start, start + columns));
+    }
+    return rows;
+  }
 
   let allBooks = [];
 let filteredBooks = [];
@@ -1604,6 +1626,8 @@ function getReleaseBadgeLabel(book) {
   function renderCase() {
     const container = document.getElementById("bookshelf-inject");
     container.innerHTML = "";
+    if (container.clientWidth > 0) booksPerShelf = shelfColumns(container.clientWidth);
+    container.style.setProperty("--shelf-columns", String(booksPerShelf));
 
     const startIndex = (page - 1) * booksPerCase;
     const endIndex = startIndex + booksPerCase;
@@ -1621,10 +1645,7 @@ function getReleaseBadgeLabel(book) {
   return;
 }
 
-    for (let s = 0; s < shelvesPerCase; s++) {
-      const shelfBooks = caseBooks.slice(s * booksPerShelf, (s + 1) * booksPerShelf);
-      if (!shelfBooks.length) break;
-
+    for (const shelfBooks of shelfGroups(caseBooks, booksPerShelf)) {
       const shelf = document.createElement("div");
       shelf.className = "shelf-row";
 
@@ -1813,6 +1834,18 @@ function updatePaginationControls() {
 }
 
   setupAccordionFilters();
+  // Reflow the actual results area, not the outer viewport, so embedded and
+  // sidebar-bearing layouts never crop covers. Height changes do not redraw.
+  const shelfContainer = document.getElementById("bookshelf-inject");
+  function resizeShelves() {
+    const width = shelfContainer.clientWidth;
+    if (width > 0 && filteredBooks.length && shelfColumns(width) !== booksPerShelf) renderCase();
+  }
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(resizeShelves).observe(shelfContainer);
+  } else {
+    window.addEventListener("resize", resizeShelves);
+  }
   loadLibrary();
 </script>
 
