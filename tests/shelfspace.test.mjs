@@ -6,7 +6,7 @@ import { stripTypeScriptTypes } from "node:module";
 const read = name => readFileSync(new URL("../"+name,import.meta.url),"utf8");
 const moduleUrl = source => "data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(source)).toString("base64");
 const lib = moduleUrl(read("lib/shelfspace.ts"));
-const {safeSettings,blank,linkFor,music}=await import(lib);
+const {safeSettings,blank,linkFor,music,palettes,patterns}=await import(lib);
 const owner={handle:"reader_1",visibility:"private",card:{...blank,name:"Reader",books:["book1","book2"]},revision:0};
 const token="b7b8bc45-8ba2-4540-9cdd-8fc8f9051f10";
 const base="https://test.invalid";
@@ -64,4 +64,17 @@ test("A visitor cannot request the owner's fields or combine lookup modes",async
     assert.equal((await route.POST(req("POST",data))).status,404);
   const data=await (await route.POST(req("POST",{token}))).json();
   assert.deepEqual(data,{handle:owner.handle,card:owner.card});
+});
+
+
+test("My Shelf supports all existing and new profile colors and animal prints",()=>{
+  for(const theme of palettes) for(const pattern of patterns){
+    const settings=safeSettings({...owner,card:{...owner.card,theme,pattern}});
+    assert.equal(settings.card.theme,theme);
+    assert.equal(settings.card.pattern,pattern);
+  }
+  assert.ok(palettes.length >= 15);
+  assert.ok(patterns.includes("Leopard") && patterns.includes("Zebra"));
+  assert.throws(()=>safeSettings({...owner,card:{...owner.card,theme:"unknown"}}));
+  assert.throws(()=>safeSettings({...owner,card:{...owner.card,pattern:"unknown"}}));
 });
