@@ -12,7 +12,7 @@ import { createReaderAccount, discardReaderRecovery, readerDisplayName, requestR
 import { externalUrl } from "@/lib/external-links";
 import { BookReviews } from "@/components/book-reviews";
 import { ReaderProfile } from "@/components/reader-profile";
-import { ProfileSearch, MyCousins } from "@/components/shelf-social";
+import { ProfileSearch } from "@/components/shelf-social";
 import { handlePattern } from "@/lib/shelfspace";
 import { MySpace, SharedSpace } from "@/components/shelfspace";
 import { watchAppUpdates } from "@/lib/app-updates";
@@ -925,8 +925,7 @@ export default function BlkShelfApp() {
   function profileScreen() {
     return <section className="screen-section profile-screen">
       <ProfileSearch session={readerSession} open={openReader}/>
-      {readerSession&&<MyCousins session={readerSession} open={openReader}/>}
-      {readerSession ? <MySpace key={readerSession.user.id} session={readerSession} catalog={spaceCatalog}/> :
+      {readerSession ? <MySpace key={readerSession.user.id} session={readerSession} catalog={spaceCatalog} openReader={openReader}/> :
         <div className="profile-hero"><img src={LOGO} alt="The BLK Shelf seal" /><p className="eyebrow">The BLK Shelf</p><h1>My Shelf</h1><p>Sign in to design a reader profile, pick your Top 5 and share a song.</p></div>}
       <div className="reader-account-card">
         {!authReady ? <><div className="account-icon"><LoaderCircle size={23} className="spin" /></div><div className="account-copy"><strong>Checking your account…</strong><p>Getting your shelf ready.</p></div></> : readerSession ? <><div className="account-avatar">{readerDisplayName(readerSession).charAt(0).toUpperCase()}</div><div className="account-copy"><span>Reader account</span><strong>{readerDisplayName(readerSession)}</strong><p>{readerSession.user.email}</p></div><button type="button" className="account-quiet-button" onClick={() => void handleSignOut()}><LogOut size={16} /> Log out</button></> : <><div className="account-icon"><Star size={23} /></div><div className="account-copy"><span>Reader account</span><strong>Save your next favorite</strong><p>Build a shelf that follows you everywhere.</p></div><div className="account-actions"><button type="button" className="primary-button" onClick={() => openAuth("signup")}><UserRound size={16} /> Create account</button><button type="button" className="account-quiet-button" onClick={() => openAuth("login")}><LogIn size={16} /> Log in</button></div></>}
