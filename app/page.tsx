@@ -17,6 +17,7 @@ import { handlePattern } from "@/lib/shelfspace";
 import { MySpace, SharedSpace } from "@/components/shelfspace";
 import { watchAppUpdates } from "@/lib/app-updates";
 import { readerApi } from "@/lib/reader-api-client";
+import { AuthorShelf, AuthorAccount, AuthorNotices } from "@/components/author-shelf";
 import { upcomingAuthorBooks } from "@/lib/author-releases";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase-config";
 
@@ -930,6 +931,7 @@ export default function BlkShelfApp() {
       <div className="reader-account-card">
         {!authReady ? <><div className="account-icon"><LoaderCircle size={23} className="spin" /></div><div className="account-copy"><strong>Checking your account…</strong><p>Getting your shelf ready.</p></div></> : readerSession ? <><div className="account-avatar">{readerDisplayName(readerSession).charAt(0).toUpperCase()}</div><div className="account-copy"><span>Reader account</span><strong>{readerDisplayName(readerSession)}</strong><p>{readerSession.user.email}</p></div><button type="button" className="account-quiet-button" onClick={() => void handleSignOut()}><LogOut size={16} /> Log out</button></> : <><div className="account-icon"><Star size={23} /></div><div className="account-copy"><span>Reader account</span><strong>Save your next favorite</strong><p>Build a shelf that follows you everywhere.</p></div><div className="account-actions"><button type="button" className="primary-button" onClick={() => openAuth("signup")}><UserRound size={16} /> Create account</button><button type="button" className="account-quiet-button" onClick={() => openAuth("login")}><LogIn size={16} /> Log in</button></div></>}
       </div>
+      {readerSession ? <><AuthorAccount key={readerSession.user.id} session={readerSession} openAuthor={(id,name)=>openEmbeddedPage(name, `/mirror/author.html?id=${encodeURIComponent(id)}&source=app`)} /><AuthorNotices session={readerSession} openAuthor={(id,name)=>openEmbeddedPage(name, `/mirror/author.html?id=${encodeURIComponent(id)}&source=app`)} /></> : null}
       {readerSession ? <ReaderProfile key={readerSession.user.id} session={readerSession} books={books} refreshKey={profileRevision} onReview={setReviewBookId} /> : null}
       <div className="profile-links">
         <button type="button" onClick={() => openEmbeddedPage("About The BLK Shelf", "/mirror/about.html")}><span><strong>About The BLK Shelf</strong><small>Our mission and founding team</small></span><ChevronRight size={18} /></button>
@@ -986,7 +988,12 @@ export default function BlkShelfApp() {
       case "profile": return profileScreen();
       case "space": return item.address ? <SharedSpace address={item.address} session={readerSession} catalog={spaceCatalog}
         profile={()=>setView("profile")} login={()=>openAuth("login")} loading={loading} loadError={loadError}/> : null;
-      case "webpage": return item.page ? embeddedScreen(item.page.title, item.page.url) : null;
+      case "webpage": {
+        if (!item.page) return null;
+        const authorId = item.page.url.includes("/mirror/author.html?") ? new URLSearchParams(item.page.url.split("?")[1]).get("id") : null;
+        if (authorId) return <AuthorShelf key={authorId} authorId={authorId} title={item.page.title} image={authors.find(a=>a.id===authorId)?.image} published={embeddedScreen(item.page.title,item.page.url)} session={readerSession} onLogin={()=>openAuth("login")}/>;
+        return embeddedScreen(item.page.title,item.page.url);
+      }
     }
   }
   function backButton() {
