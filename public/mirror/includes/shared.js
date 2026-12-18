@@ -193,8 +193,13 @@
       previews.replaceChildren();
       (data.reviews || []).slice(0, 3).forEach(review => {
         const article = document.createElement("article");
-        const name = document.createElement("strong");
+        const isPublic = typeof review.profileHandle === "string" && /^[a-z0-9][a-z0-9_]{2,23}$/.test(review.profileHandle);
+        const name = document.createElement(isPublic ? "button" : "strong");
         name.textContent = `${review.displayName || "Reader"} · ${review.rating}/5 stars`;
+        if(isPublic){
+          name.type="button";name.className="app-review-profile";
+          name.addEventListener("click",()=>window.parent.postMessage({type:"blk-shelf-open-reader",handle:review.profileHandle},window.location.origin));
+        }
         const text = document.createElement("p");
         text.textContent = review.review || "Rating only";
         article.appendChild(name); article.appendChild(text); previews.appendChild(article);

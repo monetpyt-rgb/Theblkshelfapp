@@ -146,3 +146,23 @@
 .ss-goal-editor{background:#160f0c99;border:1px solid #ffffff20;border-radius:1rem;padding:.9rem;margin-top:.9rem;max-width:none}
 .ss-goal-editor .ss-goal-share{margin:1rem 0 .4rem}
 .ss-goal-actions{display:flex;flex-wrap:wrap;gap:.45rem;justify-content:flex-end;margin-top:.85rem}
+
+/* Reader discovery and Cousins, scoped to My Shelf. */
+.ss-social-search { margin: 0 0 1rem; }
+.ss-social-input { display:flex; align-items:center; gap:.65rem; min-width:0; }
+.ss-social-input input { flex:1; min-width:0; width:100%; color:inherit; background:#1b140f; border:1px solid #a7815266; border-radius:12px; padding:.8rem .65rem; font:inherit; }
+.ss-social-results { margin-top:.7rem; }
+.ss-social-person { flex:1; min-width:0; width:100%; display:flex; text-align:left; align-items:center; gap:.75rem; padding:.65rem .25rem; color:inherit; background:transparent; border:0; cursor:pointer; overflow-wrap:anywhere; }
+.ss-social-person > span:nth-child(2) { flex:1; min-width:0; display:grid; gap:.1rem; }
+.ss-social-person small { opacity:.76; font-size:.78rem; }
+.ss-person-icon { display:grid; place-items:center; flex:0 0 2.4rem; height:2.4rem; border-radius:50%; background:#d8a35d20; color:#f5c68e; }
+.ss-cousins { margin-bottom:1rem; }
+.ss-cousins h2 { display:flex; align-items:center; gap:.5rem; }
+.ss-cousin-row { display:flex; gap:.4rem; align-items:center; flex-wrap:wrap; border-top:1px solid #d8a35d33; padding:.35rem 0; }
+.ss-cousin-actions { display:flex; gap:.4rem; flex-wrap:wrap; }
+.ss-cousin-label { display:flex; align-items:center; gap:.4rem; color:#f3c17c; font-weight:700; }
+.ss-cousin-access { margin-top:.75rem; font-size:.9rem; }
+.ss-review-link { color:#efbf83; text-decoration:underline; text-underline-offset:3px; text-align:left; cursor:pointer; }
+.ss-review-link small { display:block; font-weight:400; }
+.ss-tools a.ss-btn { text-decoration:none; }
+@media(max-width:480px) {.ss-cousin-row .ss-social-person{flex-basis:60%;}.ss-cousin-row .ss-btn{font-size:.8rem;}}

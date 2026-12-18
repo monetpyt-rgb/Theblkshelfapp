@@ -12,6 +12,8 @@ import { createReaderAccount, discardReaderRecovery, readerDisplayName, requestR
 import { externalUrl } from "@/lib/external-links";
 import { BookReviews } from "@/components/book-reviews";
 import { ReaderProfile } from "@/components/reader-profile";
+import { ProfileSearch, MyCousins } from "@/components/shelf-social";
+import { handlePattern } from "@/lib/shelfspace";
 import { MySpace, SharedSpace } from "@/components/shelfspace";
 import { watchAppUpdates } from "@/lib/app-updates";
 import { readerApi } from "@/lib/reader-api-client";
@@ -82,13 +84,13 @@ function useReadingTrail() {
   function visit(next: Screen) {
     if (pending.current) return;
     const old = visits.current[pointer.current];
-    if (next.view === old.view && !next.page && !next.book && !old.book) return;
+    if (next.view === old.view && !next.page && !next.book && !next.address && !old.book) return;
     remember();
     const item: Visit = { ...next, id: ++serial.current, top: next.book ? old.top : 0,
       rows: next.book ? old.rows : [], sheetTop: 0 };
     if (next.address) {
-      const sharedUrl = window.location.href;
-      window.history.replaceState(window.history.state, "", window.location.pathname);
+      const sharedUrl = next.address.handle ? "/?reader="+encodeURIComponent(next.address.handle) : "/#space="+encodeURIComponent(next.address.token||"");
+      if (old.view==="home" && pointer.current===0 && /(?:[?&]reader=|#space=)/.test(window.location.href)) window.history.replaceState(window.history.state, "", window.location.pathname);
       window.history.pushState({ shelfTrail: session.current, visit: item.id }, "", sharedUrl);
     } else {
       window.history.pushState({ shelfTrail: session.current, visit: item.id }, "", old.view==="space" && !next.book ? window.location.pathname : window.location.href);
@@ -355,6 +357,7 @@ export default function BlkShelfApp() {
   const selectedBook = current.book;
   const backLabel = previous?.book ? "Book" : previous?.page?.title || (previous && screenNames[previous.view]);
   function setView(next: View) { visit({ view: next }); }
+  function openReader(handle:string) { if(handlePattern.test(handle)) visit({view:"space",address:{handle}}); }
   const [books, setBooks] = useState<Book[]>([]);
   const [authors, setAuthors] = useState<Author[]>([]);
   const [featuredAuthorIds, setFeaturedAuthorIds] = useState<string[]>([]);
@@ -555,6 +558,9 @@ export default function BlkShelfApp() {
       if (event.origin !== window.location.origin || !event.data || typeof event.data !== "object") return;
       const frame = Array.from(document.querySelectorAll<HTMLIFrameElement>(".embedded-site-frame")).find((frame) => frame.contentWindow === event.source);
       if (!frame || (frame.closest("[hidden]") && event.data.type !== "blk-shelf-favorites-ready")) return;
+      if (event.data.type === "blk-shelf-open-reader") {
+        if(typeof event.data.handle==="string") openReader(event.data.handle); return;
+      }
       if (event.data.type === "blk-shelf-external-link") {
         const url = externalUrl(event.data.url);
         if (url) setSocialLink({ url, label: String(event.data.label || "social profile").slice(0, 60) });
@@ -918,6 +924,8 @@ export default function BlkShelfApp() {
 
   function profileScreen() {
     return <section className="screen-section profile-screen">
+      <ProfileSearch session={readerSession} open={openReader}/>
+      {readerSession&&<MyCousins session={readerSession} open={openReader}/>}
       {readerSession ? <MySpace key={readerSession.user.id} session={readerSession} catalog={spaceCatalog}/> :
         <div className="profile-hero"><img src={LOGO} alt="The BLK Shelf seal" /><p className="eyebrow">The BLK Shelf</p><h1>My Shelf</h1><p>Sign in to design a reader profile, pick your Top 5 and share a song.</p></div>}
       <div className="reader-account-card">
@@ -978,7 +986,7 @@ export default function BlkShelfApp() {
       case "shelf": return shelfScreen();
       case "profile": return profileScreen();
       case "space": return item.address ? <SharedSpace address={item.address} session={readerSession} catalog={spaceCatalog}
-        profile={()=>setView("profile")} loading={loading} loadError={loadError}/> : null;
+        profile={()=>setView("profile")} login={()=>openAuth("login")} loading={loading} loadError={loadError}/> : null;
       case "webpage": return item.page ? embeddedScreen(item.page.title, item.page.url) : null;
     }
   }
@@ -1024,12 +1032,12 @@ export default function BlkShelfApp() {
               <section className="detail-section"><h3>Vibes & details</h3><div className="detail-tags">{[...activeDetail.vibes, ...activeDetail.subGenres, activeDetail.spice, activeDetail.ageRange, activeDetail.representation].filter(Boolean).map((tag) => <span key={tag}>{tag}</span>)}</div><dl className="detail-facts">{activeDetail.seriesName ? <><dt>Series</dt><dd>{activeDetail.seriesName}</dd></> : null}{activeDetail.formats ? <><dt>Formats</dt><dd>{activeDetail.formats}</dd></> : null}{activeDetail.pageCount ? <><dt>Length</dt><dd>{activeDetail.pageCount} pages</dd></> : null}</dl></section>
               {activeDetail.links.length ? <section className="detail-section"><h3>Where to buy</h3><div className="buy-links">{activeDetail.links.map((link) => <a key={link.label} href={link.url} target="_blank" rel="noreferrer">{link.label} <ExternalLink size={15} /></a>)}</div><p className="affiliate-note">Some retailer links may be affiliate links.</p></section> : null}
             </>}
-            <BookReviews key={`${activeDetail.id}-${readerSession?.user.id || "public"}`} bookId={activeDetail.id} session={readerSession} onLogin={() => openAuth("login")} onProfile={() => { setView("profile"); }} />
+            <BookReviews key={`${activeDetail.id}-${readerSession?.user.id || "public"}`} bookId={activeDetail.id} session={readerSession} onLogin={() => openAuth("login")} onProfile={() => { setView("profile"); }} onReader={openReader} />
           </div>
         </div> : null}
       </SheetContent>
     </Sheet>
-    <Dialog open={Boolean(reviewBookId)} onOpenChange={(open) => { if (!open) closeReviewDialog(); }}><DialogContent className="reader-auth-dialog review-dialog"><DialogHeader><DialogTitle>{books.find((book) => book.id === reviewBookId)?.title || "Book ratings & reviews"}</DialogTitle><DialogDescription>Ratings and reviews from readers of The BLK Shelf.</DialogDescription></DialogHeader>{reviewBookId ? <BookReviews key={`${reviewBookId}-${readerSession?.user.id || "public"}`} bookId={reviewBookId} session={readerSession} onLogin={() => openAuth("login")} onProfile={() => { closeReviewDialog(); setView("profile"); }} /> : null}</DialogContent></Dialog>
+    <Dialog open={Boolean(reviewBookId)} onOpenChange={(open) => { if (!open) closeReviewDialog(); }}><DialogContent className="reader-auth-dialog review-dialog"><DialogHeader><DialogTitle>{books.find((book) => book.id === reviewBookId)?.title || "Book ratings & reviews"}</DialogTitle><DialogDescription>Ratings and reviews from readers of The BLK Shelf.</DialogDescription></DialogHeader>{reviewBookId ? <BookReviews key={`${reviewBookId}-${readerSession?.user.id || "public"}`} bookId={reviewBookId} session={readerSession} onLogin={() => openAuth("login")} onProfile={() => { closeReviewDialog(); setView("profile"); }} onReader={handle=>{closeReviewDialog();openReader(handle);}} /> : null}</DialogContent></Dialog>
     <Dialog open={Boolean(manageBookId)} onOpenChange={(open) => { if (!open) setManageBookId(null); }}><DialogContent className="reader-auth-dialog shelf-manager-dialog"><DialogHeader><DialogTitle>{books.find((book) => book.id === manageBookId)?.title || "Save this book"}</DialogTitle><DialogDescription>Keep Favorites and your reading progress together.</DialogDescription></DialogHeader>{manageBookId ? <div className="social-open-actions"><button type="button" className={`detail-favorite ${favorites.includes(manageBookId) ? "is-saved" : ""}`} aria-pressed={favorites.includes(manageBookId)} onClick={() => { const bookId = manageBookId; setManageBookId(null); void persistShelfAction({ bookId, favorite: !favorites.includes(bookId) }); }}><Heart size={19} fill={favorites.includes(manageBookId) ? "currentColor" : "none"} />{favorites.includes(manageBookId) ? "Remove from Favorites" : "Add to Favorites"}</button><div className="shelf-manager-selection"><label htmlFor="manage-shelf-status">Reading status</label><ShelfPicker id="manage-shelf-status" title={books.find((book) => book.id === manageBookId)?.title || "this book"} status={shelf[manageBookId]} onChange={(value) => { const bookId = manageBookId; setManageBookId(null); void persistShelfAction({ bookId, status: value === "remove" ? null : value as ShelfStatus }); }} /></div></div> : null}</DialogContent></Dialog>
     <Dialog open={Boolean(socialLink)} onOpenChange={(open) => { if (!open) setSocialLink(null); }}><DialogContent className="reader-auth-dialog"><DialogHeader><DialogTitle>Open {socialLink?.label}</DialogTitle><DialogDescription>Your phone may open the installed app. If it doesn’t, this link opens the same profile in your browser.</DialogDescription></DialogHeader>{socialLink ? <div className="social-open-actions"><a className="primary-button" href={socialLink.url} target="_blank" rel="noopener noreferrer">Open {socialLink.label} (app or browser)</a><button type="button" className="account-quiet-button" onClick={() => { void navigator.clipboard.writeText(socialLink.url).then(() => toast.success("Profile link copied"), () => toast.error("Couldn't copy the link. Please open it instead.")); }}>Copy profile link</button></div> : null}</DialogContent></Dialog>
     <Dialog open={authDialogOpen} onOpenChange={(open) => { if (!open && (authBusy || recoveryActive.current)) return; setAuthDialogOpen(open); if (!open) setPendingShelfAction(null); }}>

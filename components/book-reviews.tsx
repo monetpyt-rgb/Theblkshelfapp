@@ -11,14 +11,14 @@ import { readerApi } from "@/lib/reader-api-client";
 import { MAX_REVIEW_LENGTH, reviewError } from "@/lib/review-rules";
 import type { ReaderSession } from "@/lib/reader-auth";
 
-type Review = { id: string; rating: number; review: string; displayName: string; updatedAt: string };
+type Review = { id: string; rating: number; review: string; displayName: string; profileHandle?: string|null; updatedAt: string };
 type ReviewData = { reviews: Review[]; count: number; average: number; mine: Review | null; displayName: string };
 
 export function ReviewStars({ rating }: { rating: number }) {
   return <span className="review-stars" aria-label={`${rating} out of 5 stars`}>{[1, 2, 3, 4, 5].map((star) => <Star key={star} size={17} fill={star <= rating ? "currentColor" : "none"} aria-hidden="true" />)}</span>;
 }
 
-export function BookReviews({ bookId, session, onLogin, onProfile }: { bookId: string; session: ReaderSession | null; onLogin: () => void; onProfile: () => void }) {
+export function BookReviews({ bookId, session, onLogin, onProfile, onReader }: { bookId: string; session: ReaderSession | null; onLogin: () => void; onProfile: () => void; onReader:(handle:string)=>void }) {
   const [data, setData] = useState<ReviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -94,7 +94,7 @@ export function BookReviews({ bookId, session, onLogin, onProfile }: { bookId: s
         {error ? <p className="auth-message auth-error" role="alert">{error}</p> : null}
         <div className="review-form-actions"><Button type="submit" disabled={busy || !rating}>{busy ? "Saving…" : data?.mine ? "Update review" : "Publish rating & review"}</Button>{data?.mine ? <AlertDialog><AlertDialogTrigger asChild><Button type="button" variant="ghost" disabled={busy}>Delete review</Button></AlertDialogTrigger><AlertDialogContent className="reader-auth-dialog"><AlertDialogHeader><AlertDialogTitle>Delete your rating and review?</AlertDialogTitle><AlertDialogDescription>This removes your public rating and review for this book.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Keep it</AlertDialogCancel><AlertDialogAction onClick={() => void remove()}>Delete review</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog> : null}</div>
       </form> : <div className="review-login"><p>Log in to rate or review this book.</p><Button onClick={onLogin}>Log in to review</Button></div>}
-      <div className="public-reviews">{data?.reviews.length ? data.reviews.map((entry) => <article className="public-review" key={entry.id}><div><strong>{entry.displayName}</strong><ReviewStars rating={entry.rating} /></div><time dateTime={entry.updatedAt}>{new Date(entry.updatedAt).toLocaleDateString()}</time>{entry.review ? <p>{entry.review}</p> : <p className="rating-only">Rating only</p>}</article>) : <p className="review-notice">No ratings yet.</p>}</div>
+      <div className="public-reviews">{data?.reviews.length ? data.reviews.map((entry) => <article className="public-review" key={entry.id}><div>{entry.profileHandle ? <button type="button" className="ss-review-link" onClick={()=>onReader(entry.profileHandle!)}>{entry.displayName} <small>@{entry.profileHandle}</small></button> : <strong>{entry.displayName}</strong>}<ReviewStars rating={entry.rating} /></div><time dateTime={entry.updatedAt}>{new Date(entry.updatedAt).toLocaleDateString()}</time>{entry.review ? <p>{entry.review}</p> : <p className="rating-only">Rating only</p>}</article>) : <p className="review-notice">No ratings yet.</p>}</div>
       {data && data.reviews.length < data.count ? <Button variant="outline" onClick={() => void loadMore()} disabled={moreBusy}>{moreBusy ? "Loading…" : "More reviews"}</Button> : null}
     </>}
   </section>;
