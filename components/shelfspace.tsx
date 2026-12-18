@@ -5,6 +5,7 @@ import { ArrowUp, Check, ChevronRight, Copy, Heart, Music2, Pencil, Plus, Share2
 import { readerApi } from "@/lib/reader-api-client";
 import type { ReaderSession } from "@/lib/reader-auth";
 import { blank, palettes, patterns, fonts, music, linkFor, safeSettings, type Space, type Settings, type Owner, type Shared, type Mode } from "@/lib/shelfspace";
+import { CousinButton } from "./shelf-social";
 import { ReadingGoals, SharedReadingGoals } from "./reading-goals";
 import "./shelfspace.css";
 
@@ -94,20 +95,21 @@ function Share({url}:{url:string}) {
   async function share(copy:boolean) {
     say("");
     try {
-      if (!copy && navigator.share) await navigator.share({title:"My Shelf • The BLK Shelf",url});
-      else { await navigator.clipboard.writeText(url); say("Link copied."); }
+      if (!copy && navigator.share) await navigator.share({title:"My Shelf • The BLK Shelf",text:"Come visit my shelf on The BLK Shelf!",url});
+      else { await navigator.clipboard.writeText(url); say(copy?"Link copied.":"Link copied. Paste it into any social app or text message."); }
     } catch(e) {
       if (!(e instanceof Error && e.name==="AbortError")) say("Select and copy your link below.");
     }
   }
   return <div className="ss-tools">
-    <button className="ss-btn" type="button" onClick={()=>void share(false)}><Share2 size={16}/> Share</button>
+    <button className="ss-btn" type="button" onClick={()=>void share(false)}><Share2 size={16}/> Share to socials</button>
+    <a className="ss-btn" href={"sms:?body="+encodeURIComponent("Visit my shelf on The BLK Shelf! "+url)}>Text link</a>
     <button className="ss-btn" type="button" onClick={()=>void share(true)}><Copy size={15}/> Copy link</button>
     {message && <div role="status">{message}<input onFocus={e=>e.target.select()} readOnly aria-label="Share link" value={url}/></div>}
   </div>;
 }
-export function SharedSpace({address,session,catalog,profile,loading,loadError}:{
-  address:{handle?:string;token?:string}; session:ReaderSession|null;catalog:Catalog;profile:()=>void;loading:boolean;loadError:boolean
+export function SharedSpace({address,session,catalog,profile,loading,loadError,login}:{
+  address:{handle?:string;token?:string}; session:ReaderSession|null;catalog:Catalog;profile:()=>void;loading:boolean;loadError:boolean;login:()=>void
 }) {
   const [data,setData]=useState<Shared|null>(null);
   const [error,say]=useState("");
@@ -116,10 +118,10 @@ export function SharedSpace({address,session,catalog,profile,loading,loadError}:
   useEffect(()=>{
     let live=true;
     setData(null);say("");
-    readerApi<Shared>(api,null,"POST",address).then(row=>{if(live)setData(row);})
+    readerApi<Shared>(api,session,"POST",address).then(row=>{if(live)setData(row);})
       .catch(e=>{if(live)say(errorText(e));});
     return ()=>{live=false;};
-  },[address.handle,address.token,revision]);
+  },[address.handle,address.token,session?.access_token,revision]);
   useEffect(()=>{
     let live=true;
     setMine(null);
@@ -128,9 +130,10 @@ export function SharedSpace({address,session,catalog,profile,loading,loadError}:
   },[session?.access_token]);
   const shared = mine && data && mine.handle!==data.handle ? data.card.books.filter(id=>mine.card.books.includes(id)) : [];
   return <section className="ss ss-public">
-    {error?<p role="alert">{error} <button className="ss-btn" onClick={()=>retry(v=>v+1)}>Try again</button></p>:
+    {error?<><p role="alert">{error} <button className="ss-btn" onClick={()=>retry(v=>v+1)}>Try again</button></p>{address.handle&&<CousinButton privateLookup handle={address.handle} session={session} owner={mine?.handle} login={login} onRefresh={()=>retry(v=>v+1)}/>}</>:
       !data || loading ? <p role="status">Opening profile…</p>:
       <>{loadError && <p>Some books may not be available right now.</p>}
+        {address.handle&&<CousinButton handle={data.handle} session={session} owner={mine?.handle} login={login}/>}
         <SpaceCard profile={data} visitor catalog={catalog} common={shared}/>
         <SharedReadingGoals address={address}/>
       </>}
@@ -217,8 +220,8 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
       <fieldset disabled={busy} hidden={preview}>
         <section className="ss-box">
           {textField("name","Profile name",40,"Your reader name")}
-          <label>Handle<input autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={24} placeholder="yourhandle" value={draft.handle} onChange={e=>update({...draft,handle:e.target.value.replace(/^@/,"").toLowerCase()})}/></label>
-          <small>3–24 letters, numbers or underscores. This is separate from your review name.</small>
+          <label>Username<input autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={24} placeholder="yourhandle" value={draft.handle} onChange={e=>update({...draft,handle:e.target.value.replace(/^@/,"").toLowerCase()})}/></label>
+          <small>3–24 letters, numbers or underscores. Your unique @username is case-insensitive, including private profiles. Your display name is separate.</small>
           {textField("bio","About me",260,"The kind of reader who…")}
           {textField("mood","Reading mood",64,"One more chapter")}
           {textField("genres","Favorite genres, separated by commas",100,"Romance, Fantasy")}
@@ -277,8 +280,8 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
             {Object.entries(modes).map(([value,label])=><option key={value} value={value}>{label}</option>)}
           </select>
         </label>
-        <p>{draft.visibility==="private"?"Only you. Saving as private turns off sharing.":draft.visibility==="public"?
-          "Anyone can view your profile by handle, without logging in.": "Anyone with the link can view and forward it. Your handle alone won’t open it."}</p>
+        <p>{draft.visibility==="private"?"Only you and approved cousins. People must request access by exact username; changing from public requires existing cousins to request approval.":draft.visibility==="public"?
+          "Anyone can view your profile by username and signed-in readers can add you as a cousin instantly.": "Anyone with the link can view and forward it. Your handle alone won’t open it."}</p>
         {original?.visibility==="link" && draft.visibility==="link" && <label className="ss-check"><input type="checkbox" checked={rotate} onChange={e=>rotateLink(e.target.checked)}/> Replace my link and disable the old one on save</label>}
         <small>Your full shelf, account email and review history stay off this page. Only include details and photos you want to share.</small>
       </fieldset>
