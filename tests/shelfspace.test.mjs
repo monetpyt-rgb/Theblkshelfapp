@@ -1,0 +1,67 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
+
+const read = name => readFileSync(new URL("../"+name,import.meta.url),"utf8");
+const moduleUrl = source => "data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(source)).toString("base64");
+const lib = moduleUrl(read("lib/shelfspace.ts"));
+const {safeSettings,blank,linkFor,music}=await import(lib);
+const owner={handle:"reader_1",visibility:"private",card:{...blank,name:"Reader",books:["book1","book2"]},revision:0};
+const token="b7b8bc45-8ba2-4540-9cdd-8fc8f9051f10";
+const base="https://test.invalid";
+test("A private page has no URL; link-only uses a fragment, public uses a handle",()=>{
+  assert.equal(linkFor({...owner,token},base),"");
+  assert.equal(linkFor({...owner,visibility:"link",token},base),base+"/#space="+token);
+  assert.equal(linkFor({...owner,visibility:"public",token},base),base+"/?reader=reader_1");
+});
+test("At most five unique books; no email default, extra account fields or foreign image URLs",()=>{
+  const write=card=>safeSettings({...owner,card:{...owner.card,...card}});
+  assert.throws(()=>write({books:["x","x"]}));
+  assert.throws(()=>write({books:["a","b","c","d","e","f"]}));
+  assert.throws(()=>write({quotes:Array(6).fill({text:"hi",source:"A"})}));
+  assert.throws(()=>write({avatar:"https://test.invalid/tracker"}));
+  assert.throws(()=>write({name:"test@example.org"}));
+  assert.throws(()=>safeSettings({...owner,handle:"admin"}));
+  assert.deepEqual(write({shelf:["secret"],email:"private",user_id:"1",quotes:[{text:"Quote",source:"Book",token}]}).card,
+    {...owner.card,quotes:[{text:"Quote",source:"Book"}]});
+});
+test("Only supported song links; discard extra share parameters",()=>{
+  const track="https://open.spotify.com/track/1a2b3c4d5e6f7g8h9i0j1k";
+  assert.equal(music(track+"?si=private").href,track);
+  assert.equal(music("https://music.apple.com/us/album/example/123?i=456&other=x").embed,"https://embed.music.apple.com/us/album/example/123?i=456");
+  assert.ok(music("https://music.apple.com/us/song/test/123"));
+  for(const value of ["https://music.apple.com/us/album/song/123","https://music.apple.com.evil.test/us/song/test/1","javascript:alert(1)",track+"/more","https://open.spotify.com/playlist/test"])
+    assert.equal(music(value),null);
+});
+const fake=moduleUrl(`
+export const authenticatedReader=async req=>req.headers.get("authorization")==="Bearer sample";
+export const readerJson=(body,status=200)=>Response.json(body,{status});
+export const readerRpc=(req,name,args)=>globalThis.rpc(name,args);
+`);
+const route=await import(moduleUrl(read("app/api/shelfspace/route.ts")
+  .replaceAll("@/lib/reader-server",fake).replaceAll("@/lib/reader-storage",fake).replaceAll("@/lib/shelfspace",lib)));
+const req=(method,body,login=false)=>new Request(base,{method,body:JSON.stringify(body),headers:login?{authorization:"Bearer sample"}:{}});
+test("Owner operations require authentication; only curated data passed; no stale saves",async()=>{
+  assert.equal((await route.GET(req("GET"))).status,401);
+  assert.equal((await route.PUT(req("PUT",owner))).status,401);
+  globalThis.rpc=(name,args)=>{
+    assert.equal(name,"blk_space_save");
+    assert.deepEqual(args,{p_card:owner.card,p_handle:owner.handle,p_visibility:"private",p_revision:0,p_rotate:false});
+    return {revision:1,token:null};
+  };
+  const result=await route.PUT(req("PUT",{...owner,user_id:"wrong",token},true));
+  assert.equal(result.status,200);
+  globalThis.rpc=()=>({error:"conflict"});
+  assert.equal((await route.PUT(req("PUT",owner,true))).status,409);
+});
+test("A visitor cannot request the owner's fields or combine lookup modes",async()=>{
+  globalThis.rpc=(name,args)=>{
+    assert.equal(name,"blk_space_shared");
+    return args.p_token===token?{...owner,token,email:"hidden",card:{...owner.card,secret:"private"}}:null;
+  };
+  for(const data of [{},{handle:"reader_1"},{token:"invalid"},{handle:"reader_1",token}])
+    assert.equal((await route.POST(req("POST",data))).status,404);
+  const data=await (await route.POST(req("POST",{token}))).json();
+  assert.deepEqual(data,{handle:owner.handle,card:owner.card});
+});

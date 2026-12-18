@@ -56,3 +56,171 @@ test("signup confirmation can be resent without signing in, changing a password,
     globalThis.setTimeout = originalSetTimeout;
   }
 });
+
+function browser(url, saved = null) {
+  const location = new URL(url);
+  const entries = new Map(saved ? [["the-blk-shelf-reader-session", JSON.stringify(saved)]] : []);
+  const replacements = [];
+  return {
+    location,
+    history: {
+      state: { reader: true },
+      replaceState(state, _title, path) {
+        replacements.push({ state, path });
+        location.href = new URL(path, location).href;
+      },
+    },
+    localStorage: {
+      getItem: key => entries.get(key) || null,
+      setItem: (key, value) => entries.set(key, value),
+      removeItem: key => entries.delete(key),
+    },
+    entries,
+    replacements,
+  };
+}
+
+function loadAuth() {
+  return import(localModule("lib/reader-auth.ts"));
+}
+
+const reader = { id: "reader-from-supabase", email: "reader@example.com", user_metadata: { display_name: "Reader" } };
+const savedReader = () => ({ access_token: "saved-access", refresh_token: "saved-refresh", expires_at: Date.now() + 3600_000, user: reader });
+
+test("confirmation links sign in with the verified reader and remove credentials, even with concurrent initialization", async () => {
+  const auth = await loadAuth();
+  const oldFetch = globalThis.fetch;
+  const oldWindow = globalThis.window;
+  const current = browser("https://app.example.com/?bookId=book-1#access_token=email-access&refresh_token=email-refresh&expires_in=3600&type=signup&user_id=untrusted");
+  globalThis.window = current;
+  let calls = 0;
+  globalThis.fetch = async (url, init) => {
+    calls++;
+    assert.equal(new URL(url).pathname, "/auth/v1/user");
+    assert.equal(init.headers.Authorization, "Bearer email-access");
+    assert.equal(current.location.hash, "", "Remove tokens before checking the account.");
+    await new Promise(resolve => setImmediate(resolve));
+    return Response.json(reader);
+  };
+  try {
+    const [first, second] = await Promise.all([auth.restoreReaderSession(), auth.restoreReaderSession()]);
+    assert.equal(calls, 1);
+    assert.deepEqual(first, second);
+    assert.equal(first.user.id, reader.id);
+    assert.equal(first.access_token, "email-access");
+    assert.equal(first.refresh_token, "email-refresh");
+    assert.equal(current.location.search, "?bookId=book-1");
+    assert.equal(current.replacements.length, 1);
+    assert.equal(JSON.parse(current.entries.get("the-blk-shelf-reader-session")).user.id, reader.id);
+    // Subsequent visits restore the signed-in account without a password.
+    globalThis.fetch = async () => Response.json(reader);
+    assert.equal((await auth.restoreReaderSession()).user.id, reader.id);
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (oldWindow === undefined) delete globalThis.window;
+    else globalThis.window = oldWindow;
+  }
+});
+
+test("expired, incomplete and rejected confirmation links never start an unverified session", async () => {
+  const auth = await loadAuth();
+  const oldFetch = globalThis.fetch;
+  const oldWindow = globalThis.window;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return Response.json({ message: "Invalid token" }, { status: 401 }); };
+  try {
+    for (const [hash, message] of [
+      ["#error=access_denied&error_code=otp_expired&error_description=Expired", /latest link/],
+      ["#access_token=only-one-token", /incomplete/],
+      ["#access_token=rejected&refresh_token=untrusted", /Invalid token/],
+    ]) {
+      globalThis.window = browser(`https://app.example.com/${hash}`);
+      await assert.rejects(auth.restoreReaderSession(), message);
+      assert.equal(globalThis.window.location.hash, "");
+      assert.equal(globalThis.window.entries.size, 0);
+    }
+    assert.equal(calls, 1);
+    globalThis.window = browser("https://app.example.com/#my-shelf");
+    assert.equal(await auth.restoreReaderSession(), null);
+    assert.equal(globalThis.window.location.hash, "#my-shelf");
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (oldWindow === undefined) delete globalThis.window;
+    else globalThis.window = oldWindow;
+  }
+});
+
+test("temporary connection failures retain the reader login; concurrent renewal rotates a refresh token once", async () => {
+  const auth = await loadAuth();
+  const oldFetch = globalThis.fetch;
+  const oldWindow = globalThis.window;
+  globalThis.window = browser("https://app.example.com/", savedReader());
+  try {
+    for (const response of [
+      async () => { throw new TypeError("Network unavailable"); },
+      async () => Response.json({ message: "Try later" }, { status: 503 }),
+      async () => Response.json({ message: "Rate limited" }, { status: 429 }),
+    ]) {
+      globalThis.fetch = response;
+      await assert.rejects(auth.restoreReaderSession());
+      assert.equal(JSON.parse(globalThis.window.entries.get("the-blk-shelf-reader-session")).refresh_token, "saved-refresh");
+    }
+    const expired = { ...savedReader(), expires_at: Date.now() - 1000 };
+    globalThis.window = browser("https://app.example.com/", expired);
+    let refreshes = 0;
+    globalThis.fetch = async (url, init) => {
+      assert.equal(new URL(url).searchParams.get("grant_type"), "refresh_token");
+      assert.deepEqual(JSON.parse(init.body), { refresh_token: "saved-refresh" });
+      refreshes++;
+      await new Promise(resolve => setImmediate(resolve));
+      return Response.json({ access_token: "renewed-access", refresh_token: "rotated-refresh", expires_in: 3600, user: reader });
+    };
+    const sessions = await Promise.all([auth.restoreReaderSession(), auth.restoreReaderSession()]);
+    assert.equal(refreshes, 1);
+    assert.ok(sessions.every(session => session.refresh_token === "rotated-refresh"));
+    globalThis.fetch = async () => Response.json({ message: "Session revoked" }, { status: 401 });
+    assert.equal(await auth.restoreReaderSession(), null);
+    assert.equal(globalThis.window.entries.size, 0);
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (oldWindow === undefined) delete globalThis.window;
+    else globalThis.window = oldWindow;
+  }
+});
+
+test("a reader database sync failure does not report a successful password login as failed", async () => {
+  const source = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const file = ts.createSourceFile("page.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let target;
+  function visit(node) {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === "finishSignIn") target = node.getText(file);
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  assert.ok(target);
+  const javascript = ts.transpileModule(target, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const state = {};
+  const deps = {
+    setReaderSession: value => state.session = value,
+    setAuthReady: value => state.ready = value,
+    pendingShelfAction: null,
+    pendingAuthorAction: null,
+    setPendingAuthorAction: () => {},
+    setPendingShelfAction: () => {},
+    setAuthDialogOpen: value => state.dialog = value,
+    setAuthPassword: value => state.password = value,
+    shelfRequest: async () => { throw new Error("Reader tables not configured"); },
+    applyShelfData: () => assert.fail("No shelf data was returned"),
+    toast: { error: message => state.notice = message, success: () => {} },
+    persistAuthorFavorite: async () => {},
+    persistShelfAction: async () => {},
+  };
+  const finishSignIn = Function(...Object.keys(deps), `${javascript}\nreturn finishSignIn;`)(...Object.values(deps));
+  const session = savedReader();
+  await finishSignIn(session);
+  assert.equal(state.session, session);
+  assert.equal(state.ready, true);
+  assert.equal(state.dialog, false);
+  assert.equal(state.password, "");
+  assert.match(state.notice, /You're logged in/);
+});
