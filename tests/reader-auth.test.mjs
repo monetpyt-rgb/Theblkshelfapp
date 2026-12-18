@@ -224,3 +224,84 @@ test("a reader database sync failure does not report a successful password login
   assert.equal(state.password, "");
   assert.match(state.notice, /You're logged in/);
 });
+
+test("password recovery requests a reset email without sharing passwords or starting a session", async () => {
+  const auth = await loadAuth();
+  const oldFetch = globalThis.fetch;
+  const oldWindow = globalThis.window;
+  globalThis.window = browser("https://app.example.com/");
+  let calls = 0;
+  globalThis.fetch = async (url, init) => {
+    calls++;
+    assert.equal(new URL(url).pathname, "/auth/v1/recover");
+    assert.equal(new URL(url).searchParams.get("redirect_to"), "https://app.example.com");
+    assert.equal(init.method, "POST");
+    assert.deepEqual(JSON.parse(init.body), { email: "reader@example.com" });
+    assert.equal(init.headers.Authorization, undefined);
+    return Response.json({});
+  };
+  try {
+    await assert.rejects(auth.requestReaderPasswordReset("invalid", "https://app.example.com"), /Enter the email/);
+    await auth.requestReaderPasswordReset(" reader@example.com ", "https://app.example.com");
+    assert.equal(calls, 1);
+    assert.equal(globalThis.window.entries.size, 0);
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (oldWindow === undefined) delete globalThis.window;
+    else globalThis.window = oldWindow;
+  }
+});
+
+test("verified recovery is temporary, updates only the authenticated account, and clears the token", async () => {
+  const auth = await loadAuth();
+  const oldFetch = globalThis.fetch;
+  const oldWindow = globalThis.window;
+  const current = browser("https://app.example.com/#access_token=recovery-access&refresh_token=recovery-refresh&type=recovery&user_id=untrusted", savedReader());
+  globalThis.window = current;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push([new URL(url).pathname, init.method || "GET"]);
+    assert.equal(current.location.hash, "");
+    assert.equal(init.headers.Authorization, "Bearer recovery-access");
+    assert.equal(current.entries.size, 0);
+    if (init.method === "PUT") assert.deepEqual(JSON.parse(init.body), {password:"new-password"});
+    if (new URL(url).pathname === "/auth/v1/logout") assert.equal(new URL(url).searchParams.get("scope"), "local");
+    return Response.json(reader);
+  };
+  try {
+    const [session, duplicate] = await Promise.all([auth.restoreReaderSession(), auth.restoreReaderSession()]);
+    assert.deepEqual(session, duplicate);
+    assert.equal(session.recovery, true);
+    assert.equal(session.user.id, reader.id);
+    assert.equal(current.entries.size, 0);
+    await assert.rejects(auth.resetReaderPassword(savedReader(), "new-password"), /expired/);
+    await assert.rejects(auth.resetReaderPassword(session, "short"), /8 characters/);
+    await assert.rejects(auth.resetReaderPassword({...session, expires_at: Date.now() - 1000}, "new-password"), /expired/);
+    await auth.resetReaderPassword(session, "new-password");
+    assert.deepEqual(calls, [["/auth/v1/user", "GET"], ["/auth/v1/user", "PUT"], ["/auth/v1/logout", "POST"]]);
+    assert.equal(current.entries.size, 0);
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (oldWindow === undefined) delete globalThis.window;
+    else globalThis.window = oldWindow;
+  }
+});
+
+test("invalid recovery links cannot establish an account session", async () => {
+  const auth = await loadAuth();
+  const oldFetch = globalThis.fetch;
+  const oldWindow = globalThis.window;
+  globalThis.fetch = async () => Response.json({message:"Invalid token"}, {status:401});
+  try {
+    for (const hash of ["#type=recovery&error_code=otp_expired", "#type=recovery&access_token=token", "#type=recovery&access_token=bad&refresh_token=bad"]) {
+      globalThis.window = browser("https://app.example.com/" + hash);
+      await assert.rejects(auth.restoreReaderSession());
+      assert.equal(globalThis.window.entries.size, 0);
+      assert.equal(globalThis.window.location.hash, "");
+    }
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (oldWindow === undefined) delete globalThis.window;
+    else globalThis.window = oldWindow;
+  }
+});
