@@ -1,6 +1,6 @@
-export const palettes = ["Espresso", "Rosewood", "Midnight", "Emerald", "Lavender"] as const;
+export const palettes = ["Espresso", "Rosewood", "Midnight", "Emerald", "Lavender", "Blush", "Hot Pink", "Cherry", "Plum", "Royal Blue", "Teal", "Sage", "Terracotta", "Butter Yellow", "Onyx"] as const;
 export const fonts = ["Editorial", "Modern", "Typewriter"] as const;
-export const patterns = ["Starry", "Gingham", "Sunset"] as const;
+export const patterns = ["Starry", "Gingham", "Sunset", "Leopard", "Zebra"] as const;
 export type Mode = "private" | "link" | "public";
 export type Space = {
   name: string; bio: string; mood: string; genres: string;
