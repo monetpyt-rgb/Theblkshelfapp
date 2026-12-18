@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster } from "@/components/ui/sonner";
-import { createReaderAccount, readerDisplayName, resendReaderConfirmation, restoreReaderSession, signInReader, signOutReader, type ReaderSession } from "@/lib/reader-auth";
+import { createReaderAccount, discardReaderRecovery, readerDisplayName, requestReaderPasswordReset, resetReaderPassword, resendReaderConfirmation, restoreReaderSession, signInReader, signOutReader, type ReaderSession } from "@/lib/reader-auth";
 import { externalUrl } from "@/lib/external-links";
 import { BookReviews } from "@/components/book-reviews";
 import { ReaderProfile } from "@/components/reader-profile";
@@ -347,11 +347,16 @@ export default function BlkShelfApp() {
   const [readerSession, setReaderSession] = useState<ReaderSession | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const confirmationReturn = useRef(false);
+  const recoveryReturn = useRef(false);
+  const authRestoring = useRef(true);
+  const recoveryActive = useRef(false);
   const [authDialogOpen, setAuthDialogOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<"login" | "signup">("signup");
+  const [authMode, setAuthMode] = useState<"login" | "signup" | "forgot" | "reset">("signup");
   const [authName, setAuthName] = useState("");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
+  const [authConfirmPassword, setAuthConfirmPassword] = useState("");
+  const [recoverySession, setRecoverySession] = useState<ReaderSession | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [authNotice, setAuthNotice] = useState("");
@@ -371,7 +376,7 @@ export default function BlkShelfApp() {
 
   useEffect(() => watchAppUpdates({
     canRefresh: () => {
-      if (shelfSaving.current || authorSaving.current || document.querySelector('[role="dialog"], [data-shelf-screen]:not([hidden]) :is(form, textarea)')) return false;
+      if (authRestoring.current || recoveryActive.current || shelfSaving.current || authorSaving.current || document.querySelector('[role="dialog"], [data-shelf-screen]:not([hidden]) :is(form, textarea)')) return false;
       return !Array.from(document.querySelectorAll<HTMLIFrameElement>("[data-shelf-screen]:not([hidden]) .embedded-site-frame")).some((frame) => {
         try { return Boolean(frame.contentDocument?.querySelector("form, textarea")); }
         catch { return true; }
@@ -420,10 +425,33 @@ export default function BlkShelfApp() {
 
   useEffect(() => {
     let active = true;
+    authRestoring.current = true;
+    if (new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery") recoveryReturn.current = true;
     if (/(?:^#|&)(?:access_token|refresh_token|error|error_code|error_description)=/.test(window.location.hash)) confirmationReturn.current = true;
     // Account storage is authoritative; never overwrite it with another device's cache.
     restoreReaderSession().then(async (session) => {
       if (!active) return;
+      if (session?.recovery) {
+        recoveryActive.current = true;
+        confirmationReturn.current = false;
+        recoveryReturn.current = false;
+        setReaderSession(null);
+        setShelf({});
+        setFavorites([]);
+        setPendingShelfAction(null);
+        setPendingAuthorAction(null);
+        setRecoverySession(session);
+        setAuthEmail(session.user.email || "");
+        setAuthPassword("");
+        setAuthConfirmPassword("");
+        setAuthError("");
+        setAuthNotice("");
+        setAuthMode("reset");
+        setAuthReady(true);
+        setAuthDialogOpen(true);
+        setView("profile");
+        return;
+      }
       setReaderSession(session);
       setAuthReady(true);
       if (confirmationReturn.current) {
@@ -446,13 +474,14 @@ export default function BlkShelfApp() {
       const message = error instanceof Error ? error.message : "We couldn't check your account. Please try again.";
       if (confirmationReturn.current) {
         confirmationReturn.current = false;
-        setAuthMode("login");
+        setAuthMode(recoveryReturn.current ? "forgot" : "login");
+        recoveryReturn.current = false;
         setAuthError(message);
         setAuthDialogOpen(true);
         setView("profile");
       } else toast.error(message);
     }).finally(() => {
-      if (active) setAuthReady(true);
+      if (active) { authRestoring.current = false; setAuthReady(true); }
     });
     return () => { active = false; };
   }, [contentRevision]);
@@ -623,12 +652,27 @@ export default function BlkShelfApp() {
     setAuthError("");
     setAuthNotice("");
     if (authMode === "signup" && !authName.trim()) { setAuthError("Enter your name."); return; }
-    if (!authEmail.includes("@")) { setAuthError("Enter a valid email address."); return; }
-    if (authPassword.length < 8) { setAuthError("Your password needs at least 8 characters."); return; }
+    if (authMode !== "reset" && !authEmail.includes("@")) { setAuthError("Enter a valid email address."); return; }
+    if (authMode === "forgot" && Date.now() < resendAvailableAt) return;
+    if (authMode !== "forgot" && authPassword.length < 8) { setAuthError("Your password needs at least 8 characters."); return; }
 
+    if (authMode === "reset" && authPassword !== authConfirmPassword) { setAuthError("Your passwords don’t match."); return; }
     setAuthBusy(true);
     try {
-      if (authMode === "signup") {
+      if (authMode === "forgot") {
+        await requestReaderPasswordReset(authEmail, window.location.origin);
+        startResendCooldown();
+        setAuthNotice("If an account exists for that email, a password reset link will be sent. Check your inbox and spam folder.");
+      } else if (authMode === "reset") {
+        if (!recoverySession) throw new Error("Request a new password reset link.");
+        await resetReaderPassword(recoverySession, authPassword);
+        setRecoverySession(null);
+        recoveryActive.current = false;
+        setAuthPassword("");
+        setAuthConfirmPassword("");
+        setAuthMode("login");
+        setAuthNotice("Password updated. Log in with your new password.");
+      } else if (authMode === "signup") {
         const session = await createReaderAccount(authName, authEmail.trim(), authPassword, window.location.origin);
         if (!session) {
           setAuthNotice("Check your inbox or spam folder. Open the latest confirmation link to finish signing in.");
@@ -646,6 +690,17 @@ export default function BlkShelfApp() {
     } finally {
       setAuthBusy(false);
     }
+  }
+
+  function cancelRecovery() {
+    if (recoverySession) void discardReaderRecovery(recoverySession);
+    setRecoverySession(null);
+    recoveryActive.current = false;
+    setAuthMode("forgot");
+    setAuthPassword("");
+    setAuthConfirmPassword("");
+    setAuthError("");
+    setAuthNotice("");
   }
 
   function startResendCooldown() {
@@ -948,24 +1003,28 @@ export default function BlkShelfApp() {
     <Dialog open={Boolean(reviewBookId)} onOpenChange={(open) => { if (!open) closeReviewDialog(); }}><DialogContent className="reader-auth-dialog review-dialog"><DialogHeader><DialogTitle>{books.find((book) => book.id === reviewBookId)?.title || "Book ratings & reviews"}</DialogTitle><DialogDescription>Ratings and reviews from readers of The BLK Shelf.</DialogDescription></DialogHeader>{reviewBookId ? <BookReviews key={`${reviewBookId}-${readerSession?.user.id || "public"}`} bookId={reviewBookId} session={readerSession} onLogin={() => openAuth("login")} onProfile={() => { closeReviewDialog(); setView("profile"); }} /> : null}</DialogContent></Dialog>
     <Dialog open={Boolean(manageBookId)} onOpenChange={(open) => { if (!open) setManageBookId(null); }}><DialogContent className="reader-auth-dialog shelf-manager-dialog"><DialogHeader><DialogTitle>{books.find((book) => book.id === manageBookId)?.title || "Save this book"}</DialogTitle><DialogDescription>Keep Favorites and your reading progress together.</DialogDescription></DialogHeader>{manageBookId ? <div className="social-open-actions"><button type="button" className={`detail-favorite ${favorites.includes(manageBookId) ? "is-saved" : ""}`} aria-pressed={favorites.includes(manageBookId)} onClick={() => { const bookId = manageBookId; setManageBookId(null); void persistShelfAction({ bookId, favorite: !favorites.includes(bookId) }); }}><Heart size={19} fill={favorites.includes(manageBookId) ? "currentColor" : "none"} />{favorites.includes(manageBookId) ? "Remove from Favorites" : "Add to Favorites"}</button><div className="shelf-manager-selection"><label htmlFor="manage-shelf-status">Reading status</label><ShelfPicker id="manage-shelf-status" title={books.find((book) => book.id === manageBookId)?.title || "this book"} status={shelf[manageBookId]} onChange={(value) => { const bookId = manageBookId; setManageBookId(null); void persistShelfAction({ bookId, status: value === "remove" ? null : value as ShelfStatus }); }} /></div></div> : null}</DialogContent></Dialog>
     <Dialog open={Boolean(socialLink)} onOpenChange={(open) => { if (!open) setSocialLink(null); }}><DialogContent className="reader-auth-dialog"><DialogHeader><DialogTitle>Open {socialLink?.label}</DialogTitle><DialogDescription>Your phone may open the installed app. If it doesn’t, this link opens the same profile in your browser.</DialogDescription></DialogHeader>{socialLink ? <div className="social-open-actions"><a className="primary-button" href={socialLink.url} target="_blank" rel="noopener noreferrer">Open {socialLink.label} (app or browser)</a><button type="button" className="account-quiet-button" onClick={() => { void navigator.clipboard.writeText(socialLink.url).then(() => toast.success("Profile link copied"), () => toast.error("Couldn't copy the link. Please open it instead.")); }}>Copy profile link</button></div> : null}</DialogContent></Dialog>
-    <Dialog open={authDialogOpen} onOpenChange={(open) => { setAuthDialogOpen(open); if (!open) setPendingShelfAction(null); }}>
+    <Dialog open={authDialogOpen} onOpenChange={(open) => { if (!open && (authBusy || recoveryActive.current)) return; setAuthDialogOpen(open); if (!open) setPendingShelfAction(null); }}>
       <DialogContent className="reader-auth-dialog">
         <DialogHeader>
           <div className="auth-mark"><LockKeyhole size={22} /></div>
-          <DialogTitle>{authMode === "signup" ? "Create your reader account" : "Welcome back"}</DialogTitle>
-          <DialogDescription>{authMode === "signup" ? "Save books, build your Favorites, and keep your shelf on every device." : "Log in to pick up right where you left off."}</DialogDescription>
+          <DialogTitle>{authMode === "reset" ? "Choose a new password" : authMode === "forgot" ? "Reset your password" : authMode === "signup" ? "Create your reader account" : "Welcome back"}</DialogTitle>
+          <DialogDescription>{authMode === "reset" ? "Choose a new password for your existing reader account." : authMode === "forgot" ? "Enter your account email to receive a secure reset link." : authMode === "signup" ? "Save books, build your Favorites, and keep your shelf on every device." : "Log in to pick up right where you left off."}</DialogDescription>
         </DialogHeader>
-        <div className="auth-mode-switch" role="group" aria-label="Account action">
+        {authMode === "login" || authMode === "signup" ? <div className="auth-mode-switch" role="group" aria-label="Account action">
           <button type="button" disabled={authBusy || resendBusy} className={authMode === "signup" ? "active" : ""} onClick={() => { setAuthMode("signup"); setAuthError(""); setAuthNotice(""); }}>Create account</button>
           <button type="button" disabled={authBusy || resendBusy} className={authMode === "login" ? "active" : ""} onClick={() => { setAuthMode("login"); setAuthError(""); setAuthNotice(""); }}>Log in</button>
-        </div>
+        </div> : null}
         <form className="auth-form" onSubmit={submitAuth}>
           {authMode === "signup" ? <label><span>Name</span><input value={authName} onChange={(event) => setAuthName(event.target.value)} autoComplete="name" placeholder="Your name" /></label> : null}
-          <label><span>Email</span><input type="email" disabled={resendBusy || authBusy} value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} autoComplete="email" placeholder="reader@email.com" /></label>
-          <label><span>Password</span><input type="password" value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} autoComplete={authMode === "signup" ? "new-password" : "current-password"} placeholder="At least 8 characters" /></label>
+          {authMode !== "reset" ? <label><span>Email</span><input type="email" disabled={resendBusy || authBusy} value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} autoComplete="email" placeholder="reader@email.com" /></label> : null}
+          {authMode !== "forgot" ? <label><span>{authMode === "reset" ? "New password" : "Password"}</span><input type="password" disabled={authBusy} value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} autoComplete={authMode === "login" ? "current-password" : "new-password"} placeholder="At least 8 characters" /></label> : null}
+          {authMode === "reset" ? <label><span>Confirm new password</span><input type="password" disabled={authBusy} value={authConfirmPassword} onChange={(event) => setAuthConfirmPassword(event.target.value)} autoComplete="new-password" placeholder="Repeat your new password" /></label> : null}
+          {authMode === "login" ? <button className="auth-resend-button" type="button" disabled={authBusy || resendBusy} onClick={() => { setAuthMode("forgot"); setAuthPassword(""); setAuthError(""); setAuthNotice(""); }}>Forgot password?</button> : null}
           {authError ? <p className="auth-message auth-error" role="alert">{authError}</p> : null}
           {authNotice ? <p className="auth-message auth-notice" role="status">{authNotice}</p> : null}
-          <button type="submit" className="auth-submit" disabled={authBusy || resendBusy}>{authBusy ? <><LoaderCircle size={17} className="spin" /> One moment…</> : authMode === "signup" ? "Create my account" : "Log in"}</button>
+          <button type="submit" className="auth-submit" disabled={authBusy || resendBusy || (authMode === "forgot" && resendSeconds > 0)}>{authBusy ? <><LoaderCircle size={17} className="spin" /> One moment…</> : authMode === "reset" ? "Update password" : authMode === "forgot" ? resendSeconds > 0 ? `Send again (${resendSeconds}s)` : "Send reset link" : authMode === "signup" ? "Create my account" : "Log in"}</button>
+          {authMode === "forgot" ? <button type="button" className="auth-resend-button" disabled={authBusy} onClick={() => { setAuthMode("login"); setAuthError(""); setAuthNotice(""); }}>Back to log in</button> : null}
+          {authMode === "reset" ? <button type="button" className="auth-resend-button" disabled={authBusy} onClick={cancelRecovery}>Cancel and request a new link</button> : null}
         </form>
         {authMode === "login" ? <div className="auth-resend"><p>Still waiting for your confirmation email? Enter the email you signed up with above.</p><button type="button" className="auth-resend-button" disabled={authBusy || resendBusy || resendSeconds > 0 || !authEmail.trim()} onClick={() => void resendConfirmation()}>{resendBusy ? <><LoaderCircle size={17} className="spin" /> Sending…</> : resendSeconds > 0 ? `Resend confirmation email (${resendSeconds}s)` : "Resend confirmation email"}</button></div> : null}
         <p className="auth-footnote">Browsing stays public. Log in to save books, rate them, or publish a review.</p>
