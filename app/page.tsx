@@ -18,6 +18,7 @@ import { MySpace, SharedSpace } from "@/components/shelfspace";
 import { watchAppUpdates } from "@/lib/app-updates";
 import { readerApi } from "@/lib/reader-api-client";
 import { AuthorShelf, AuthorAccount, AuthorNotices } from "@/components/author-shelf";
+import { disconnectDraftDevice } from "@/lib/draft-notifications";
 import { upcomingAuthorBooks } from "@/lib/author-releases";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase-config";
 
@@ -450,6 +451,7 @@ export default function BlkShelfApp() {
       visit({view:"space", address:token !== null ? {token} : {handle:handle!.toLowerCase()}});
       return;
     }
+    if (new URLSearchParams(window.location.search).get("draftNotifications") === "1" && !window.history.state?.visit && !/(?:^#|&)(?:access_token|refresh_token|error|error_code|error_description)=/.test(window.location.hash)) { setView("profile"); return; }
     const bookId = new URLSearchParams(window.location.search).get("bookId");
     if (bookId?.trim() && bookId.trim().length <= 160 && !window.history.state?.visit) {
       openEmbeddedPage("Book Spotlight", `/mirror/book.html?id=${encodeURIComponent(bookId.trim())}&source=app`);
@@ -766,6 +768,7 @@ export default function BlkShelfApp() {
   }
 
   async function handleSignOut() {
+    await disconnectDraftDevice(readerSession);
     await signOutReader(readerSession);
     setReaderSession(null);
     setShelf({});
