@@ -1,0 +1,41 @@
+/* A single color palette for the author manager, public Draft Shelf and published page. */
+[data-author-color="Espresso"]{--author-base:#21140f;--author-top:#89492f;--author-accent:#f3c17c}
+[data-author-color="Rosewood"]{--author-base:#280f1c;--author-top:#ad3554;--author-accent:#ff9da7}
+[data-author-color="Emerald"]{--author-base:#0a211c;--author-top:#187461;--author-accent:#80dec6}
+[data-author-color="Midnight"]{--author-base:#10192d;--author-top:#204a93;--author-accent:#8ac6ff}
+[data-author-color="Lavender"]{--author-base:#21162b;--author-top:#724d94;--author-accent:#d6b1ff}
+[data-author-color="Blush"]{--author-base:#391d2c;--author-top:#c7688e;--author-accent:#ffc6dc}
+[data-author-color="Hot Pink"]{--author-base:#39112e;--author-top:#dc238d;--author-accent:#ff72c8}
+[data-author-color="Cherry"]{--author-base:#350f19;--author-top:#b72d41;--author-accent:#ff8c91}
+[data-author-color="Plum"]{--author-base:#28102d;--author-top:#8a318f;--author-accent:#df9bff}
+[data-author-color="Royal Blue"]{--author-base:#151c43;--author-top:#3e54cf;--author-accent:#a7b8ff}
+[data-author-color="Teal"]{--author-base:#0c2b2c;--author-top:#218b91;--author-accent:#8ce9e9}
+[data-author-color="Sage"]{--author-base:#1e3021;--author-top:#7ca16b;--author-accent:#d0edbb}
+[data-author-color="Terracotta"]{--author-base:#382018;--author-top:#bd5636;--author-accent:#ffb18c}
+[data-author-color="Butter Yellow"]{--author-base:#332b16;--author-top:#b99b37;--author-accent:#ffe599}
+[data-author-color="Onyx"]{--author-base:#161719;--author-top:#48494f;--author-accent:#e7e4e3}
+
+.as-color-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:.45rem}
+.as-color-option{display:flex;align-items:center;gap:.55rem;min-height:44px;padding:.5rem .65rem;text-align:left;border-radius:10px;border:1px solid #ffffff35;color:#fff3e2;background:#ffffff0a;font-size:.85rem}
+.as-color-option[aria-pressed=true]{outline:2px solid var(--author-accent);outline-offset:1px}
+.as-color-option i{display:inline-block;width:22px;aspect-ratio:1;border:1px solid #fff7;border-radius:50%;background:var(--author-accent);flex:none}
+.as-color-preview{border-radius:14px;border:1px solid var(--author-accent);padding:1.1rem;background:linear-gradient(135deg,var(--author-top),var(--author-base));color:#fff6eb}
+.as-color-preview h3{color:#fff6eb;margin:.25rem 0 .75rem}
+.as-color-preview .as-primary{background:var(--author-accent);color:#160d0a;border:0}
+.as-manager-tabs{flex-wrap:wrap}.as-manager-tabs button{flex:1 1 44%}
+.as-public[data-author-color]:not([data-author-color="Espresso"]){background:linear-gradient(160deg,color-mix(in srgb,var(--author-top) 28%,transparent),transparent 20rem);border-radius:14px}
+.as-public[data-author-color]:not([data-author-color="Espresso"]) .as-tabs button[aria-selected=true]{background:var(--author-accent);color:#160d0a}
+.as-public[data-author-color]:not([data-author-color="Espresso"]) .as-author-head img{border-color:var(--author-accent)}
+.as-public[data-author-color]:not([data-author-color="Espresso"]) .as-author-head h1{color:var(--author-accent)}
+.as-public[data-author-color]:not([data-author-color="Espresso"]) progress::-webkit-progress-value{background:var(--author-accent)}
+.as-public[data-author-color]:not([data-author-color="Espresso"]) progress::-moz-progress-bar{background:var(--author-accent)}
+.as-public[data-author-color]:not([data-author-color="Espresso"]) .as-outline{border-color:var(--author-accent)}
+/* Published page: retain botanical backdrop and wood, customize only UI surfaces. */
+html[data-author-color]:not([data-author-color="Espresso"]){--accent:var(--author-accent);--accent-soft:color-mix(in srgb,var(--author-accent) 14%,transparent);--panel:var(--author-base);--panel-2:var(--author-base)}
+html[data-author-color]:not([data-author-color="Espresso"]) :is(.author-photo-panel,.author-main,.section-card){background:linear-gradient(150deg,color-mix(in srgb,var(--author-top) 32%,var(--author-base)),var(--author-base));border-color:color-mix(in srgb,var(--author-accent) 45%,transparent)}
+html[data-author-color]:not([data-author-color="Espresso"]) :is(.author-photo-frame,.photo-fallback){background:linear-gradient(155deg,var(--author-top),var(--author-base))}
+html[data-author-color]:not([data-author-color="Espresso"]) .btn-primary{background:var(--author-accent);color:#160d0a}
+html[data-author-color]:not([data-author-color="Espresso"]) .btn-primary:hover{filter:brightness(1.1)}
+html[data-author-color]:not([data-author-color="Espresso"]) .btn-secondary{background:var(--author-base)}
+html[data-author-color]:not([data-author-color="Espresso"]) .btn-secondary:hover{background:var(--author-top);border-color:var(--author-accent)}
+html[data-author-color]:not([data-author-color="Espresso"]) :is(.eyebrow,.tag,.social-link){color:var(--author-accent);background:var(--accent-soft);border-color:color-mix(in srgb,var(--author-accent) 40%,transparent)}

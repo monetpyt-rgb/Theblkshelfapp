@@ -50,6 +50,17 @@ await admin();await db.query("update public.blk_author_email_challenges set crea
 await db.exec('set role service_role');const mismatch=randomUUID();assert.equal(await call('email_begin_for',[alice,'a@tests.invalid',mismatch,hash,'b']),'not_eligible');assert.equal(await call('email_verify',[alice,mismatch,hash]),'incorrect');
 await admin();await db.exec('set role service_role');const occupied=randomUUID();assert.equal(await call('email_begin_for',[reader,'b@tests.invalid',occupied,hash,'b']),'send');assert.equal(await call('email_verify',[reader,occupied,hash]),'review_required');
 await login(alice);assert.equal((await call('profiles')).length,3);assert.equal(await call('current'),'a');
+ await admin();await db.exec(read('author-profile-colors.sql'));await db.exec(read('author-profile-colors.sql'));
+ await login(alice);assert.equal(await call('get_theme',['a']),'Espresso');
+ assert.equal(await call('save_theme',['a','Emerald']),'Emerald');
+ assert.equal(await call('save_theme',['a2','Blush']),'Blush');
+ assert.equal(await call('get_theme',['a']),'Emerald');assert.equal(await call('get_theme',['a2']),'Blush');assert.equal(await call('get_theme',['a3']),'Espresso');
+ await assert.rejects(call('save_theme',['b','Cherry']),/approved author profile required/i);
+ await assert.rejects(call('save_theme',['a','Leopard']),/available profile color/i);
+ await assert.rejects(db.query('select * from public.blk_author_appearance'),/permission denied/);
+ await login();assert.equal(await call('get_theme',['a']),'Emerald');assert.equal(await call('get_theme',['pending']),null);
+ await assert.rejects(call('save_theme',['a','Cherry']),/permission denied/i);
+ await login(alice);
 const secondDraft=await call('save_wip_for',['a2',{...draft,title:'Different private draft'}]);assert.notEqual(original,secondDraft);
 assert.deepEqual((await call('manager_for',['a'])).wips.map(w=>w.id),[original]);
 assert.deepEqual((await call('manager_for',['a2'])).wips.map(w=>w.id),[secondDraft]);

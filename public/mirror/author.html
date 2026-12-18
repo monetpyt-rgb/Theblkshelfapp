@@ -522,6 +522,7 @@
 
     }
   </style>
+  <link rel="stylesheet" href="/author-profile-colors.css">
 </head>
 <body>
   <header>
@@ -1045,6 +1046,19 @@ if (worksSection) worksSection.style.display = "";
   document.title = `${author.name} – The Blk Shelf`;
 }
 
+    async function applyAuthorColor(authorId) {
+      try {
+        const response = await fetch(SUPABASE_URL + "/rest/v1/rpc/blk_author_get_theme", {
+          method: "POST",
+          headers: {apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + SUPABASE_ANON_KEY, "Content-Type": "application/json"},
+          body: JSON.stringify({p_author: authorId})
+        });
+        if (response.ok) {
+          const theme = await response.json();
+          if (typeof theme === "string") document.documentElement.dataset.authorColor = theme;
+        }
+      } catch { /* Keep the original brown theme if appearance storage is unavailable. */ }
+    }
     async function loadAuthor() {
   const authorId = getAuthorId();
   const errorBox = document.getElementById("error-box");
@@ -1056,6 +1070,7 @@ if (worksSection) worksSection.style.display = "";
     return;
   }
 
+  void applyAuthorColor(authorId);
   try {
 
     const [authorRows, booksRows, featuredRows] = await Promise.all([
