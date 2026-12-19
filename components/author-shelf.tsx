@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Bell, BellRing, BookOpen, ChevronDown, ChevronUp, LockKeyhole, Plus, Share2, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Bell, BellRing, BookOpen, ChevronDown, ChevronUp, LockKeyhole, Plus, RefreshCw, Share2, Trash2 } from "lucide-react";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase-config";
 import type { ReaderSession } from "@/lib/reader-auth";
 import "./author-shelf.css";
@@ -90,13 +90,35 @@ function AuthorEmailLink({session,onLinked,authors,linked}:{session:ReaderSessio
 }
 export function AuthorAccount({session,openAuthor,authors}:{session:ReaderSession;openAuthor:(id:string,name:string)=>void;authors:PenName[]}){
  const [profiles,setProfiles]=useState<PenName[]>([]),[selected,setSelected]=useState(""),[loading,setLoading]=useState(true),[err,setErr]=useState("");
- async function loadProfiles(preferred?:string,claim=false){setErr("");setLoading(true);try{if(claim)await rpc(session,"blk_author_claim");const next=await rpc<PenName[]>(session,"blk_author_profiles");setProfiles(next);setSelected(current=>next.some(p=>p.id===(preferred||current))?(preferred||current):next[0]?.id||"");}catch(e){setErr(errorText(e));}finally{setLoading(false);}}
- useEffect(()=>{void loadProfiles(undefined,true);},[session.user.id]);
- return <>{loading?<section className="as-account"><p role="status">Loading your Author Shelves…</p></section>:err?<section className="as-account"><p role="alert" className="as-error">{err}</p><button className="as-outline" onClick={()=>loadProfiles(undefined,true)}>Retry</button></section>:<>
- {profiles.length>0&&<section className="as-account"><div><h2>My Author Profiles</h2><p>Switch between your verified pen names. Only you can see these connections.</p></div><label className="as-field">Managing as<select value={selected} onChange={e=>setSelected(e.target.value)}>{profiles.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label>{profiles.length>1&&<small>Save any edits before switching to another pen name.</small>}</section>}
- {selected&&<AuthorManager key={session.user.id+":"+selected} session={session} authorId={selected} openAuthor={openAuthor}/>}
- <AuthorEmailLink key={session.user.id} session={session} authors={authors} linked={profiles} onLinked={id=>void loadProfiles(id)}/>
- </>}</>;
+ const requestId=useRef(0);
+ async function loadProfiles(preferred?:string,claim=false){
+  const id=++requestId.current;setErr("");setLoading(true);
+  try{
+   // Read verified associations first. A failed automatic claim must not hide existing pen names.
+   let next=await rpc<PenName[]>(session,"blk_author_profiles");
+   if(!Array.isArray(next))throw new Error("Author profiles could not be loaded.");
+   if(claim&&!next.length){
+    await rpc(session,"blk_author_claim");
+    next=await rpc<PenName[]>(session,"blk_author_profiles");
+    if(!Array.isArray(next))throw new Error("Author profiles could not be loaded.");
+   }
+   if(requestId.current!==id)return;
+   setProfiles(next);setSelected(current=>next.some(p=>p.id===(preferred||current))?(preferred||current):next[0]?.id||"");
+  }catch(e){if(requestId.current===id)setErr(errorText(e));}
+  finally{if(requestId.current===id)setLoading(false);}
+ }
+ useEffect(()=>{void loadProfiles(undefined,true);return()=>{requestId.current++;};},[session.user.id,session.access_token]);
+ return <section className="as-author-hub" aria-label="My Author Profiles">
+  <section className="as-account as-profiles">
+   <div className="as-profiles-heading"><h2>My Author Profiles</h2><button type="button" className="as-outline as-refresh-profiles" onClick={()=>void loadProfiles(undefined,true)} disabled={loading} aria-label="Refresh author profiles"><RefreshCw size={16} aria-hidden="true"/> Refresh</button></div>
+   {loading&&<p role="status">Loading your author profiles…</p>}
+   {err&&<p role="alert" className="as-error">Unable to refresh your author profiles. {err} Use Refresh to try again.</p>}
+   {!loading&&!err&&!profiles.length&&<p>No pen names linked yet. Connect an approved author account below.</p>}
+   {profiles.length>0&&<><p>Choose the pen name you want to manage. Your connections are private.</p><div className="as-profile-list" role="group" aria-label="Verified pen names">{profiles.map(p=><button type="button" className="as-profile-choice" key={p.id} aria-pressed={selected===p.id} onClick={()=>setSelected(p.id)}><span><strong>{p.name}</strong><small>Approved author</small></span><span className="as-profile-choice-state">{selected===p.id?"Managing":"Manage"}</span></button>)}</div>{profiles.length>1&&<small>Save any edits before switching pen names.</small>}</>}
+  </section>
+  <AuthorEmailLink key={session.user.id} session={session} authors={authors} linked={profiles} onLinked={id=>void loadProfiles(id)}/>
+  {selected&&<AuthorManager key={session.user.id+":"+selected} session={session} authorId={selected} openAuthor={openAuthor}/>}
+ </section>;
 }
 function AuthorAppearance({session,authorId,name}:{session:ReaderSession;authorId:string;name:string}){
  const [saved,setSaved]=useState<AuthorColor|null>(null),[theme,setTheme]=useState<AuthorColor>("Espresso"),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
