@@ -44,6 +44,9 @@
   --gold-bright: #efc178;
   --olive: #78825a;
   --line: rgba(245, 231, 214, 0.12);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
 }
 
 @theme inline {
@@ -101,12 +104,23 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 4.5rem;
+  gap: 0.5rem;
+  min-height: calc(4.5rem + var(--safe-top));
   padding: 0.7rem clamp(1rem, 4vw, 2.5rem);
+  padding-top: calc(0.7rem + var(--safe-top));
+  padding-left: max(clamp(1rem, 4vw, 2.5rem), calc(var(--safe-left) + 0.6rem));
+  padding-right: max(clamp(1rem, 4vw, 2.5rem), calc(var(--safe-right) + 0.6rem));
   border-bottom: 1px solid var(--line);
   background: rgba(19, 14, 11, 0.88);
   backdrop-filter: blur(18px);
 }
+.app-header-leading { display: flex; align-items: center; gap: 0.5rem; min-width: 0; flex: 0 1 auto; }
+.app-header-leading .embedded-back { flex: 0 1 auto; min-width: 44px; }
+.app-header-leading .brand-button { flex-shrink: 0; }
+.app-header .brand-button { min-height: 44px; min-width: 44px; }
+.app-header .brand-button img { flex-shrink: 0; }
+.app-header .brand-button span { min-width: 0; }
+.app-header .brand-button strong, .app-header .brand-button small { overflow-wrap: anywhere; }
 .brand-button { display: flex; align-items: center; gap: 0.75rem; border: 0; background: none; text-align: left; cursor: pointer; }
 .brand-button img { width: 2.45rem; height: 2.45rem; object-fit: contain; }
 .brand-button span { display: grid; gap: 0.1rem; }
@@ -334,8 +348,9 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 .bottom-nav span { overflow: hidden; max-width: 100%; font-size: 0.6rem; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
 
 .book-sheet { width: min(100%, 37rem) !important; max-width: 37rem !important; border-color: var(--line) !important; background: #17110d !important; padding: 0 !important; color: var(--cream); }
-.book-sheet > button { z-index: 5; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: rgba(19, 14, 11, 0.78); color: var(--cream); }
+.book-sheet > button { z-index: 5; top: calc(0.75rem + var(--safe-top)); right: max(1rem, calc(var(--safe-right) + 0.6rem)); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(19, 14, 11, 0.78); color: var(--cream); }
 .sheet-scroll { height: 100%; overflow-y: auto; }
+.book-sheet-topbar { position: sticky; top: 0; z-index: 4; padding: calc(0.75rem + var(--safe-top)) max(4.5rem, calc(var(--safe-right) + 3.5rem)) 0.75rem max(1rem, calc(var(--safe-left) + 0.6rem)); background: #211710; border-bottom: 1px solid var(--line); }
 .detail-header { display: grid !important; grid-template-columns: 8.6rem 1fr; align-items: end; gap: 1.2rem !important; padding: 2.8rem 1.2rem 1.3rem !important; background: linear-gradient(145deg, #4a3323, #211710); }
 .detail-cover { overflow: hidden; aspect-ratio: 2 / 3; border-radius: 0.65rem; box-shadow: 0 18px 35px rgba(0, 0, 0, 0.35); }
 .detail-cover img { width: 100%; height: 100%; object-fit: cover; }
@@ -462,8 +477,9 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 
 /* Update controls stay visible without interrupting an unsaved edit. */
 .app-header-actions{display:flex;align-items:center;gap:.75rem;flex-shrink:0}
-.app-header-actions .website-link{white-space:nowrap}
+.app-header-actions .website-link{white-space:nowrap;min-height:44px;min-width:44px;justify-content:center}
 .app-update-check:disabled{opacity:.65;cursor:wait}
 .app-update-notice{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:.7rem auto;width:min(calc(100% - 2rem),74rem);padding:.65rem .85rem;background:#393b20;border:1px solid #9d9e61;border-radius:12px;color:#f6e8ce;font-size:.85rem}
 .app-update-notice button{border:1px solid #d5c39a;color:#f6e8ce;background:transparent;border-radius:999px;padding:.5rem .8rem;white-space:nowrap;font-weight:700;cursor:pointer}
+@media(max-width:420px){.app-header .brand-button small{display:none}.app-header .brand-button strong{letter-spacing:.06em}}
 @media(max-width:370px){.app-header-actions{gap:.45rem}.app-header-actions .website-link{font-size:.72rem}.brand-button{gap:.4rem}.brand-button strong{font-size:.8rem}.brand-button small{font-size:.62rem}}
