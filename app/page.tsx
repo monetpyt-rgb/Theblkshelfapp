@@ -1056,7 +1056,7 @@ export default function BlkShelfApp() {
 
   return <main className="app-frame">
     <header className="app-header">
-      {previous && view !== "home" ? <div style={{display:"flex", alignItems:"center", gap:8}}>
+      {previous && view !== "home" ? <div className="app-header-leading">
         <button type="button" className="brand-button" aria-label="Home" onClick={() => setView("home")}><img src={LOGO} alt="" /></button>
         {backButton()}
       </div> : <button type="button" className="brand-button" onClick={() => setView("home")}><img src={LOGO} alt="" /><span><strong>THE BLK SHELF</strong><small>Black stories. Center shelf.</small></span></button>}
@@ -1073,7 +1073,7 @@ export default function BlkShelfApp() {
     <Sheet open={Boolean(selectedBook)} onOpenChange={(open) => { if (!open && selectedBook) back(); }}>
       <SheetContent side="right" className="book-sheet" onCloseAutoFocus={event => event.preventDefault()}>
         {activeDetail ? <div className="sheet-scroll">
-          <div style={{ position:"sticky", top:0, zIndex:4, padding:"0.75rem 1rem", background:"#211710", borderBottom:"1px solid var(--line)" }}>
+          <div className="book-sheet-topbar">
             {backButton()}
           </div>
           <SheetHeader className="detail-header">
