@@ -48,3 +48,24 @@
 /* The preview itself uses the candidate swatch rather than the saved theme. */
 .as-account[data-author-color] .as-color-preview .as-primary{background:var(--author-accent);color:var(--as-manager-on-accent);border:0}
 .as-account[data-author-color] .as-color-option:focus-visible{outline-color:var(--author-accent)}
+
+/* Keep submission actions above a bounded, keyboard-accessible history list. */
+.as-submission-scroll{
+ min-width:0;
+ max-height:clamp(10rem,45vh,24rem);
+ max-height:clamp(10rem,45dvh,24rem);
+ overflow-y:auto;
+ overflow-x:hidden;
+ scrollbar-gutter:stable;
+ scrollbar-width:thin;
+ scrollbar-color:var(--as-manager-accent,#c9a87a) #3a2b20;
+ border:1px solid var(--as-manager-border,#765644);
+ border-radius:12px;
+ -webkit-overflow-scrolling:touch;
+}
+.as-submission-scroll .as-submission-row{overflow-wrap:anywhere}
+.as-submission-scroll .as-submission-row:last-child{border-bottom:0}
+.as-submission-scroll:focus-visible{outline:2px solid var(--as-manager-accent,#f3c17c);outline-offset:3px}
+.as-submission-scroll::-webkit-scrollbar{width:8px}
+.as-submission-scroll::-webkit-scrollbar-track{background:#3a2b20;border-radius:8px}
+.as-submission-scroll::-webkit-scrollbar-thumb{background:var(--as-manager-accent,#c9a87a);border-radius:8px;border:2px solid #3a2b20}
