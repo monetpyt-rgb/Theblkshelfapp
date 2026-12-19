@@ -21,6 +21,7 @@ try {
     await new Promise(resolve => setTimeout(resolve, 250));
   }
   assert.ok(home?.ok, "Next.js did not become ready.");
+  assert.match(home.headers.get("cache-control") || "", /no-store/, "Navigation HTML must never be reused from an old release cache.");
   const html = await home.text();
   assert.match(html, /The BLK Shelf/);
   assert.doesNotMatch(html, /codex-preview|signin-with-chatgpt/);
