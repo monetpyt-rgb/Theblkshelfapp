@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, BookOpen, CalendarDays, ChevronRight, Dices, ExternalLink, Eye, EyeOff, Heart, Home, LibraryBig, LoaderCircle, LockKeyhole, LogIn, LogOut, Search, Sparkles, Star, UserRound, UsersRound, X } from "lucide-react";
+import { ArrowLeft, BookOpen, CalendarDays, ChevronRight, Dices, ExternalLink, Eye, EyeOff, Heart, Home, LibraryBig, LoaderCircle, LockKeyhole, LogIn, LogOut, RefreshCw, Search, Sparkles, Star, UserRound, UsersRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -408,28 +408,76 @@ export default function BlkShelfApp() {
   const [contentRevision, setContentRevision] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => watchAppUpdates({
-    canRefresh: () => {
-      if (authRestoring.current || recoveryActive.current || shelfSaving.current || authorSaving.current || document.querySelector('[role="dialog"], [data-shelf-screen]:not([hidden]) :is(form, textarea)')) return false;
-      return !Array.from(document.querySelectorAll<HTMLIFrameElement>("[data-shelf-screen]:not([hidden]) .embedded-site-frame")).some((frame) => {
+  const updateWatcher = useRef<ReturnType<typeof watchAppUpdates> | null>(null);
+  const updateProtection = useRef<() => boolean>(() => true);
+  const [availableRelease, setAvailableRelease] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  useEffect(() => {
+    const edited = new Set<Element>();
+    let lastInteraction = 0;
+    const visible = (element: Element) => element.isConnected && !element.closest('[hidden],[aria-hidden="true"]') && element.getClientRects().length > 0;
+    const markInteraction = (event: Event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      lastInteraction = Date.now();
+      // Only actual interactions with an editor block automatic updates. A
+      // blank display-name form sitting on My Shelf is not an unsaved edit.
+      const editor = target.closest('form, .ss-edit, .as-form, [contenteditable="true"]');
+      if (editor && (event.type !== "click" || target.closest('button, [role="button"]'))) edited.add(editor);
+      if (event.type === "change" || event.type === "input") {
+        const field = target.closest('input, textarea, select, [contenteditable="true"]');
+        if (field && !editor && !field.matches('input[type="search"]')) edited.add(field);
+      }
+    };
+    for (const name of ["input","change","click","submit"]) document.addEventListener(name, markInteraction, true);
+    const protectedEdit = () => {
+      if (authRestoring.current || recoveryActive.current || shelfSaving.current || authorSaving.current || Array.from(document.querySelectorAll('[role="dialog"]')).some(visible)) return true;
+      for (const form of edited) if (!form.isConnected) edited.delete(form);
+      if ([...edited].some(visible)) return true;
+      return Array.from(document.querySelectorAll<HTMLIFrameElement>("[data-shelf-screen]:not([hidden]) .embedded-site-frame")).some(frame => {
         try { return Boolean(frame.contentDocument?.querySelector("form, textarea")); }
         catch { return true; }
       });
-    },
-    refreshContent: () => {
-      setContentRevision((value) => value + 1);
-      setProfileRevision((value) => value + 1);
-      document.querySelectorAll<HTMLIFrameElement>("[data-shelf-screen]:not([hidden]) .embedded-site-frame").forEach((frame) => {
-        try {
-          if (!frame.contentWindow) return;
-          const destination = new URL(frame.contentWindow.location.href);
-          if (destination.origin !== window.location.origin) return;
-          destination.searchParams.set("_refresh", String(Date.now()));
-          frame.contentWindow.location.replace(destination.href);
-        } catch { /* An iframe that is still loading will use fresh data on load. */ }
-      });
-    },
-  }), []);
+    };
+    updateProtection.current = protectedEdit;
+    const watcher = watchAppUpdates({
+      canRefresh: () => !protectedEdit() && Date.now()-lastInteraction>10000,
+      onAvailable: setAvailableRelease,
+      onStatus: status => {
+        setCheckingUpdate(status === "checking");
+        if (status === "current") toast.success("You're on the latest BLK Shelf update.");
+        if (status === "offline") toast.error("Connect to the internet to check for updates.");
+        if (status === "unavailable") toast.error("Couldn't check for updates. Try again shortly.");
+      },
+      refreshContent: () => {
+        setContentRevision((value) => value + 1);
+        setProfileRevision((value) => value + 1);
+        document.querySelectorAll<HTMLIFrameElement>("[data-shelf-screen]:not([hidden]) .embedded-site-frame").forEach((frame) => {
+          try {
+            if (!frame.contentWindow) return;
+            const destination = new URL(frame.contentWindow.location.href);
+            if (destination.origin !== window.location.origin) return;
+            destination.searchParams.set("_refresh", String(Date.now()));
+            frame.contentWindow.location.replace(destination.href);
+          } catch { /* An iframe that is still loading will use fresh data on load. */ }
+        });
+      },
+    });
+    updateWatcher.current = watcher;
+    return () => {
+      watcher.stop();
+      updateWatcher.current = null;
+      for (const name of ["input","change","click","submit"]) document.removeEventListener(name, markInteraction, true);
+    };
+  }, []);
+
+  function applyNewRelease() {
+    if (authRestoring.current || recoveryActive.current || shelfSaving.current || authorSaving.current) {
+      toast("Please finish saving or signing in before updating."); return;
+    }
+    if (updateProtection.current() && !window.confirm("Update now? Any unsaved changes on this screen will be lost.")) return;
+    if (!updateWatcher.current?.applyUpdate()) toast("Connect to the internet and try Update again.");
+  }
 
   useEffect(() => {
     if (!resendAvailableAt) return;
@@ -1012,8 +1060,9 @@ export default function BlkShelfApp() {
         <button type="button" className="brand-button" aria-label="Home" onClick={() => setView("home")}><img src={LOGO} alt="" /></button>
         {backButton()}
       </div> : <button type="button" className="brand-button" onClick={() => setView("home")}><img src={LOGO} alt="" /><span><strong>THE BLK SHELF</strong><small>Black stories. Center shelf.</small></span></button>}
-      <button type="button" className="website-link" onClick={() => openEmbeddedPage("The BLK Shelf", "/mirror/index.html")}>Full site <ChevronRight size={14} /></button>
+      <div className="app-header-actions"><button type="button" className="website-link app-update-check" onClick={()=>{if(availableRelease)applyNewRelease();else void updateWatcher.current?.checkNow();}} disabled={checkingUpdate} aria-label={availableRelease?"Install app update":"Check for app updates"}>{checkingUpdate?<LoaderCircle size={15} className="spin"/>:<RefreshCw size={15}/>} {checkingUpdate?"Checking…":"Update"}</button><button type="button" className="website-link" onClick={() => openEmbeddedPage("The BLK Shelf", "/mirror/index.html")}>Full site <ChevronRight size={14} /></button></div>
     </header>
+    {availableRelease&&<div className="app-update-notice" role="status"><span>New BLK Shelf update available</span><button type="button" onClick={applyNewRelease}>Update now</button></div>}
     <div className="app-content">
       {loadError ? <div className="data-notice"><LoaderCircle size={18} /> The live shelf is taking a minute. Try refreshing shortly.</div> : null}
       {screens.map(item => <div key={item.id} data-shelf-screen={item.id} hidden={item.id !== visible.id}>

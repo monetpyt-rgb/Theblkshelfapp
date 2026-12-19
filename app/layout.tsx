@@ -1,6 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
+// Revalidate navigation HTML on every launch, including installed iPhone web apps.
+// Content-hashed JS and CSS can still be cached normally.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "The BLK Shelf App",
   description:
