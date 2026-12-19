@@ -280,8 +280,8 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
             {Object.entries(modes).map(([value,label])=><option key={value} value={value}>{label}</option>)}
           </select>
         </label>
-        <p>{draft.visibility==="private"?"Only you and approved Kin. People must request access by exact username; changing from public requires existing Kin to request approval.":draft.visibility==="public"?
-          "Anyone can view your profile by username and signed-in readers can add you as Kin instantly.": "Anyone with the link can view and forward it. Your handle alone won’t open it."}</p>
+        <p>{draft.visibility==="private"?"Only you and approved Krew. People must request access by exact username; changing from public requires existing Krew to request approval.":draft.visibility==="public"?
+          "Anyone can view your profile by username and signed-in readers can add you as Krew instantly.": "Anyone with the link can view and forward it. Your handle alone won’t open it."}</p>
         {original?.visibility==="link" && draft.visibility==="link" && <label className="ss-check"><input type="checkbox" checked={rotate} onChange={e=>rotateLink(e.target.checked)}/> Replace my link and disable the old one on save</label>}
         <small>Your full shelf, account email and review history stay off this page. Only book and review counts are shown. Only include details and photos you want to share.</small>
       </fieldset>

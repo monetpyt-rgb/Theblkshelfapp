@@ -2,8 +2,8 @@ import { authenticatedReader, readerJson as json } from "@/lib/reader-server";
 import { readerRpc } from "@/lib/reader-storage";
 import { handlePattern, tokenPattern } from "@/lib/shelfspace";
 export const dynamic="force-dynamic";
-const fail=()=>json({error:"Couldn't connect to Kin. Try again."},503);
-const denied=()=>json({error:"Log in to manage your Kin."},401);
+const fail=()=>json({error:"Couldn't connect to Krew. Try again."},503);
+const denied=()=>json({error:"Log in to manage your Krew."},401);
 export async function GET(request:Request){
   try{
     const query=new URL(request.url).searchParams.get("q");
@@ -21,9 +21,9 @@ export async function PUT(request:Request){
   try{
     if(!await authenticatedReader(request))return denied();
     const body=await request.json().catch(()=>null);
-    if(typeof body?.handle!=="string"||!handlePattern.test(body.handle)||!["add","accept","remove","decline","revoke"].includes(body.action))return json({error:"Choose a valid Kin profile."},400);
+    if(typeof body?.handle!=="string"||!handlePattern.test(body.handle)||!["add","accept","remove","decline","revoke"].includes(body.action))return json({error:"Choose a valid Krew profile."},400);
     const result=await readerRpc<{error?:string}>(request,"blk_cousins_change",{p_handle:body.handle,p_action:body.action});
-    if(result.error)return json({error:result.error==="profile"?"Create your My Shelf username first.":"This Kin profile isn't available for that action."},409);
+    if(result.error)return json({error:result.error==="profile"?"Create your My Shelf username first.":"This Krew profile isn't available for that action."},409);
     return json(result);
   }catch{return fail();}
 }

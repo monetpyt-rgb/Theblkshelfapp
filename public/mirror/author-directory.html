@@ -442,7 +442,16 @@
         columns: 1;
       }
     }
-  </style>
+  
+/* Search results stay in view and inputs are usable on narrow screens. */
+.directory-tools .field{min-width:0;min-height:44px;font-size:max(16px,1rem)}
+.directory-tools .clear-author-filters{justify-self:start;grid-column:1/-1}
+.clear-author-filters{min-height:44px;padding:.5rem .9rem;border:1px solid #d8a35d;border-radius:10px;background:#241a13;color:#f2c994;font:inherit;cursor:pointer}
+#directoryFeatured[hidden],.alphabet-nav[hidden],#clearAuthorFilters[hidden]{display:none!important}
+.author-search-results{columns:1;display:grid;gap:.3rem}
+.author-search-results a{min-height:44px;border-bottom:1px solid rgba(255,255,255,.13);overflow-wrap:anywhere;padding:.55rem .15rem}
+
+</style>
 </head>
 
 <body>
@@ -466,13 +475,17 @@
   <input
     class="field"
     id="authorSearchInput"
-    type="text"
+    type="search"
+    aria-label="Search authors by name"
+    autocomplete="off"
+    spellcheck="false"
     placeholder="Search by author name..."
   />
 
   <input
   class="field"
   id="genreFilter"
+  aria-label="Filter authors by genre"
   list="genreOptions"
   type="text"
   placeholder="All Genres"
@@ -480,11 +493,12 @@
 
 <datalist id="genreOptions"></datalist>
 
-  <select class="field" id="sortFilter">
+  <select class="field" id="sortFilter" aria-label="Sort authors">
     <option value="az">Sort: A–Z</option>
     <option value="most-books">Most Books</option>
     <option value="newest">Newest Added</option>
   </select>
+  <button type="button" id="clearAuthorFilters" class="clear-author-filters" hidden>Clear filters</button>
 </div>
 
       <nav class="alphabet-nav" aria-label="Author alphabet navigation">
@@ -517,7 +531,7 @@
   <button type="button" class="letter-filter active" data-letter="">All</button>
 </nav>
 
-      <section class="featured-strip">
+      <section class="featured-strip" id="directoryFeatured">
   <h2>Featured Authors</h2>
   <div id="featuredAuthorsDirectoryGrid" class="featured-grid loading-state">
     Loading featured authors...
@@ -525,8 +539,8 @@
 </section>
 
       <section class="directory-list">
-  <h2>Browse All Authors</h2>
-  <div id="authorResultCount" class="author-count">Loading authors...</div>
+  <h2 id="directoryListHeading">Browse All Authors</h2>
+  <div id="authorResultCount" class="author-count" role="status" aria-live="polite">Loading authors...</div>
 
   <div id="authorDirectoryList" class="loading-state">
     Loading authors...
@@ -559,6 +573,7 @@ let filteredAuthors = [];
 let visibleAuthorLimit = 50;
 
 let selectedLetter = "";
+let directoryLoaded = false;
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -589,23 +604,19 @@ function normalizeForSearch(value) {
 
 function getAuthorSearchScore(author, query) {
   if (!query) return 1;
-
   const name = normalizeForSearch(author.name);
   const words = query.split(" ").filter(Boolean);
-
   if (!name || !words.length) return 0;
   if (name === query) return 100;
   if (name.startsWith(query)) return 95;
   if (name.includes(query)) return 85;
-
-  let matchedWords = 0;
-
-  words.forEach(word => {
-    if (name.includes(word)) matchedWords++;
-  });
-
-  const matchRatio = matchedWords / words.length;
-  return matchRatio >= 0.5 ? Math.round(matchRatio * 70) : 0;
+  // Handle pen names with periods, spaces, diacritics and apostrophes.
+  const compactName = name.replace(/\s/g, "");
+  const compactQuery = query.replace(/\s/g, "");
+  if (compactName === compactQuery) return 94;
+  if (compactName.startsWith(compactQuery)) return 90;
+  if (compactName.includes(compactQuery)) return 80;
+  return words.every(word => name.includes(word)) ? 70 : 0;
 }
 
 function normalizeArray(data) {
@@ -634,6 +645,20 @@ async function fetchSupabase(table, query = "*") {
   }
 
   return response.json();
+}
+
+// Supabase caps result sizes. Load the whole directory in a stable order so
+// search is not restricted to the initial 50 displayed names or one API page.
+async function fetchAllDirectoryAuthors() {
+  const pageSize = 500;
+  const authors = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const batch = await fetchSupabase("public_author_directory",
+      `*&order=name.asc,id.asc&limit=${pageSize}&offset=${offset}`);
+    if (!Array.isArray(batch)) throw new Error("Invalid author directory response");
+    authors.push(...batch);
+    if (batch.length < pageSize) return authors;
+  }
 }
 
 function buildAuthorsFromBooks(books) {
@@ -687,6 +712,13 @@ function applyFilters() {
   const search = normalizeForSearch(document.getElementById("authorSearchInput").value);
   const genre = normalizeForSearch(document.getElementById("genreFilter").value);
   const sort = document.getElementById("sortFilter").value;
+  const filtered = Boolean(search || genre || selectedLetter || sort !== "az");
+  // Keep results close to the controls rather than underneath featured cards.
+  document.getElementById("directoryFeatured").hidden = filtered;
+  document.querySelector(".alphabet-nav").hidden = Boolean(search);
+  document.getElementById("directoryListHeading").textContent = search ? "Search results" : "Browse All Authors";
+  document.getElementById("clearAuthorFilters").hidden = !filtered;
+  if (!directoryLoaded) return;
 
   filteredAuthors = allAuthors
   .map(author => ({
@@ -740,33 +772,30 @@ function renderAuthorDirectory() {
     return;
   }
 
-  const grouped = visibleAuthors.reduce((acc, author) => {
-    const firstLetter = author.name.charAt(0).toUpperCase();
-    const letter = /^[A-Z]$/.test(firstLetter) ? firstLetter : "#";
-    if (!acc[letter]) acc[letter] = [];
-    acc[letter].push(author);
-    return acc;
-  }, {});
-
-  target.innerHTML = Object.keys(grouped).sort().map(letter => `
-    <div class="letter-group" id="${letter}">
-      <h3>${letter}</h3>
-      <div class="author-name-list">
-        ${grouped[letter].map(author => {
-          const href = author.id
-            ? `author.html?id=${encodeURIComponent(author.id)}&source=author_directory`
-            : `library.html?author=${encodeURIComponent(author.name)}`;
-
-          return `
-            <a href="${href}">
-              <span>${escapeHtml(author.name)}</span>
-              <small>${author.bookCount} ${author.bookCount === 1 ? "book" : "books"} • ${escapeHtml(author.genres.slice(0, 2).join(", ") || "On the shelf")}</small>
-            </a>
-          `;
-        }).join("")}
-      </div>
-    </div>
-  `).join("");
+  function authorLink(author) {
+    const href = author.id
+      ? `author.html?id=${encodeURIComponent(author.id)}&source=author_directory`
+      : `library.html?author=${encodeURIComponent(author.name)}`;
+    return `<a href="${href}"><span>${escapeHtml(author.name)}</span><small>${author.bookCount} ${author.bookCount === 1 ? "book" : "books"} • ${escapeHtml(author.genres.slice(0, 2).join(", ") || "On the shelf")}</small></a>`;
+  }
+  // Preserve search relevance, most-books and newest sort order.
+  const query = normalizeForSearch(document.getElementById("authorSearchInput").value);
+  const sort = document.getElementById("sortFilter").value;
+  if (query || sort !== "az") {
+    target.innerHTML = `<div class="author-name-list author-search-results">${visibleAuthors.map(authorLink).join("")}</div>`;
+  } else {
+    const grouped = visibleAuthors.reduce((acc, author) => {
+      const firstLetter = author.name.charAt(0).toUpperCase();
+      const letter = /^[A-Z]$/.test(firstLetter) ? firstLetter : "#";
+      if (!acc[letter]) acc[letter] = [];
+      acc[letter].push(author);
+      return acc;
+    }, {});
+    target.innerHTML = Object.keys(grouped).sort().map(letter => `
+      <div class="letter-group" id="${letter}"><h3>${letter}</h3>
+        <div class="author-name-list">${grouped[letter].map(authorLink).join("")}</div>
+      </div>`).join("");
+  }
 
   loadMoreButton.style.display = filteredAuthors.length > visibleAuthorLimit ? "inline-block" : "none";
 }
@@ -845,10 +874,7 @@ async function renderFeaturedAuthors() {
 
 async function loadAuthorDirectory() {
   try {
-    const authors = await fetchSupabase(
-      "public_author_directory",
-      "*"
-    );
+    const authors = await fetchAllDirectoryAuthors();
 
     allAuthors = authors.map(author => ({
       id: author.id || "",
@@ -861,40 +887,55 @@ async function loadAuthorDirectory() {
       newestDate: author.newest_date || ""
     }));
 
-    filteredAuthors = [...allAuthors].sort((a, b) =>
-      a.name.localeCompare(b.name)
-    );
-
     populateGenreFilter(allAuthors);
-    renderAuthorDirectory();
-
-    document.getElementById("authorSearchInput").addEventListener("input", applyFilters);
-    document.getElementById("genreFilter").addEventListener("change", applyFilters);
-    document.getElementById("sortFilter").addEventListener("change", applyFilters);
-
-    document.querySelectorAll(".letter-filter").forEach(button => {
-      button.addEventListener("click", () => {
-        selectedLetter = button.dataset.letter || "";
-
-        document.querySelectorAll(".letter-filter").forEach(btn => {
-          btn.classList.toggle("active", btn === button);
-        });
-
-        applyFilters();
-      });
-    });
-
-    document.getElementById("loadMoreAuthorsButton").addEventListener("click", () => {
-      visibleAuthorLimit += 50;
-      renderAuthorDirectory();
-    });
+    directoryLoaded = true;
+    applyFilters(); // honor input entered before the network request finished
 
   } catch (error) {
     console.error(error);
+    document.getElementById("authorResultCount").textContent = "Unable to load authors";
     document.getElementById("authorDirectoryList").innerHTML =
-      `<div class="empty-state">Unable to load authors right now.</div>`;
+      `<div class="empty-state">Unable to load authors right now. <button type="button" class="clear-author-filters" id="retryAuthorDirectory">Try again</button></div>`;
+    document.getElementById("retryAuthorDirectory").addEventListener("click", () => { void loadAuthorDirectory(); });
   }
 }
+
+function setSelectedLetter(letter) {
+  selectedLetter = letter;
+  document.querySelectorAll(".letter-filter").forEach(btn => {
+    const active = (btn.dataset.letter || "") === letter;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+}
+
+// Install handlers immediately; don't lose searches entered while loading.
+const authorSearch = document.getElementById("authorSearchInput");
+authorSearch.addEventListener("input", () => {
+  if (authorSearch.value.trim()) setSelectedLetter("");
+  applyFilters();
+});
+document.getElementById("genreFilter").addEventListener("input", applyFilters);
+document.getElementById("sortFilter").addEventListener("change", applyFilters);
+document.querySelectorAll(".letter-filter").forEach(button => {
+  button.addEventListener("click", () => {
+    setSelectedLetter(button.dataset.letter || "");
+    applyFilters();
+  });
+});
+setSelectedLetter("");
+document.getElementById("clearAuthorFilters").addEventListener("click", () => {
+  authorSearch.value = "";
+  document.getElementById("genreFilter").value = "";
+  document.getElementById("sortFilter").value = "az";
+  setSelectedLetter("");
+  applyFilters();
+  authorSearch.focus();
+});
+document.getElementById("loadMoreAuthorsButton").addEventListener("click", () => {
+  visibleAuthorLimit += 50;
+  renderAuthorDirectory();
+});
 
 async function loadIncludes() {
   const header = await fetch("includes/header.html");
