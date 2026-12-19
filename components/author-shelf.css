@@ -17,3 +17,34 @@
 .as-profile-choice-state{white-space:nowrap;font-size:.85rem;color:#e0c99b}
 .as-profile-choice:focus-visible{outline:2px solid #e0c99b;outline-offset:2px}
 .as-manager-head .as-outline{flex-shrink:0;white-space:nowrap}
+
+
+/* The saved pen-name color also styles its private manager. Keep wooden covers,
+   brown surfaces, cream copy and all other reader/author accounts unchanged. */
+.as-account[data-author-color]{
+ --as-manager-accent:var(--author-accent,#f3c17c);
+ --as-manager-tint:color-mix(in srgb,var(--as-manager-accent) 15%,#261a13);
+ --as-manager-border:color-mix(in srgb,var(--as-manager-accent) 66%,#765644);
+ --as-manager-on-accent:#160d0a;
+}
+.as-account[data-author-color] .as-manager-tabs{border-color:var(--as-manager-border)}
+.as-account[data-author-color] .as-manager-tabs button[aria-pressed=true],
+.as-account[data-author-color] .as-primary{
+ background:var(--as-manager-accent);color:var(--as-manager-on-accent);border-color:var(--as-manager-border);
+}
+.as-account[data-author-color] .as-outline{border-color:var(--as-manager-border)}
+.as-account[data-author-color] :is(.as-wrapped,.as-receipt){
+ background:var(--as-manager-tint);border-color:var(--as-manager-border);
+}
+.as-account[data-author-color] :is(.as-stat-grid strong,.as-submission-row span,.as-profile-choice-state){color:var(--as-manager-accent)}
+.as-account[data-author-color] :is(.as-stat-grid>div,.as-profiles-panel){border-color:var(--as-manager-border)}
+.as-account[data-author-color] :is(.as-profile-choice[aria-pressed=true],.as-profiles-toggle[aria-expanded=true]){
+ background:var(--as-manager-tint);border-color:var(--as-manager-border);
+}
+.as-account[data-author-color] progress::-webkit-progress-value{background:var(--as-manager-accent)}
+.as-account[data-author-color] progress::-moz-progress-bar{background:var(--as-manager-accent)}
+.as-account[data-author-color] :is(.as-field input[type=range],.as-check input){accent-color:var(--as-manager-accent)}
+.as-account[data-author-color] :is(button,input,select,textarea):focus-visible{outline-color:var(--as-manager-accent)}
+/* The preview itself uses the candidate swatch rather than the saved theme. */
+.as-account[data-author-color] .as-color-preview .as-primary{background:var(--author-accent);color:var(--as-manager-on-accent);border:0}
+.as-account[data-author-color] .as-color-option:focus-visible{outline-color:var(--author-accent)}
