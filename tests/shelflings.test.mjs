@@ -34,6 +34,7 @@ test('writing and Shelfling database RPCs isolate authors, deduplicate correctio
  await db.exec(existing.match(/create or replace function public\.blk_author_require_profile[\s\S]*?end \$\$;/)[0]);
  const migration=readFileSync(new URL('../supabase/shelflings-writing.sql',import.meta.url),'utf8');
  await db.exec(migration);await db.exec(migration);
+ const dailyMigration=readFileSync(new URL('../supabase/shelflings-daily-writing.sql',import.meta.url),'utf8');await db.exec(dailyMigration);await db.exec(dailyMigration);
  const day=(await db.query('select current_date::text d')).rows[0].d,year=day.slice(0,4),month=day.slice(0,7);
  async function login(uid){await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[uid||'']);await db.exec(uid?'set role authenticated':'set role anon');}
  async function call(name,...args){return (await db.query('select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') r',args)).rows[0].r;}
@@ -44,10 +45,19 @@ test('writing and Shelfling database RPCs isolate authors, deduplicate correctio
  data=await call('blk_author_log_words','a',w,day,1500);assert.equal(data.drafts[0].word_count,1500);assert.equal(data.daily_words,1500);
  assert.equal((await call('blk_author_writing_for','a2',day)).daily_goal,2000);assert.equal((await call('blk_author_writing_for','a2',day)).daily_words,0);
  await assert.rejects(call('blk_author_log_words','a',w2,day,100),/not found/i);
- let pet=await call('blk_shelfling_adopt','a',day,'draft-words',w,'cane-corso','Stormi');assert.equal(pet.pets[0].progress,37);
+ let goals=await call('blk_shelfling_dashboard','a',day);
+ assert.equal(goals.options.find(o=>o.kind==='daily-words').current_value,1500);
+ assert.equal(goals.options.find(o=>o.kind==='daily-words').target,750);
+ assert.equal(goals.options.find(o=>o.kind==='daily-words').period,day);
+ assert.equal((await call('blk_shelfling_dashboard','a2',day)).options.find(o=>o.kind==='daily-words').current_value,0);
+ await call('blk_author_save_daily_goal','a',4000);
+ let dailyPet=await call('blk_shelfling_adopt','a',day,'daily-words',day,'cat','Daily companion');
+ assert.equal(dailyPet.pets.find(p=>p.goal_kind==='daily-words').progress,37);
+ await assert.rejects(call('blk_shelfling_adopt','a',day,'daily-words','1900-01-01','cat','Old'),/set a goal/i);
+ let pet=await call('blk_shelfling_adopt','a',day,'draft-words',w,'cane-corso','Stormi');assert.equal(pet.pets.find(p=>p.goal_kind==='draft-words').progress,37);
  assert.equal(pet.options.find(o=>o.kind==='annual-words').current_value,1700);
- await call('blk_author_log_words','a',w,day,4000);pet=await call('blk_shelfling_dashboard','a',day);assert.equal(pet.pets[0].progress,100);assert.ok(pet.pets[0].completed_at);
- await call('blk_author_log_words','a',w,day,2000);pet=await call('blk_shelfling_dashboard','a',day);assert.equal(pet.pets[0].progress,100);assert.ok(pet.pets[0].completed_at);
+ await call('blk_author_log_words','a',w,day,4000);pet=await call('blk_shelfling_dashboard','a',day);assert.equal(pet.pets.find(p=>p.goal_kind==='daily-words').progress,100);assert.ok(pet.pets.find(p=>p.goal_kind==='daily-words').completed_at);assert.equal(pet.pets.find(p=>p.goal_kind==='draft-words').progress,100);assert.ok(pet.pets.find(p=>p.goal_kind==='draft-words').completed_at);
+ await call('blk_author_log_words','a',w,day,2000);pet=await call('blk_shelfling_dashboard','a',day);assert.equal(pet.pets.find(p=>p.goal_kind==='daily-words').progress,100);assert.equal(pet.pets.find(p=>p.goal_kind==='draft-words').progress,100);assert.ok(pet.pets.find(p=>p.goal_kind==='draft-words').completed_at);
  let reader=await call('blk_shelfling_adopt','',day,'monthly-books',month,'bike','Blue');assert.equal(reader.pets[0].progress,25);
  await assert.rejects(call('blk_shelfling_adopt','',day,'yearly-books',year,'truck','No'),/check constraint/i);
  await assert.rejects(call('blk_shelfling_adopt','',day,'yearly-books','1900','car','No'),/set a goal/i);
