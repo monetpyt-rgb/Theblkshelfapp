@@ -343,6 +343,12 @@
       }
     }
   </style>
+<style>
+.submission-menu{border:1px solid rgba(245,221,185,.45);border-radius:12px;margin:.5rem 0;min-width:0}
+.submission-menu summary{cursor:pointer;padding:.8rem;overflow-wrap:anywhere}
+.submission-menu[open] summary{border-bottom:1px solid rgba(245,221,185,.25)}
+.submission-menu>.genre-options,.submission-menu>.pill-options,.submission-menu>.checkbox-grid{padding:.65rem;max-height:18rem;overflow-y:auto;overscroll-behavior:contain}
+</style>
 </head>
 
 <body>
@@ -388,7 +394,7 @@
   <div>
   <label>Primary Genres *</label>
 
-  <div class="genre-options" id="genreOptions">
+  <details class="submission-menu"><summary>Choose genres (select all that apply)</summary><div class="genre-options" id="genreOptions">
     <label><input type="checkbox" name="genres" value="Romance"> Romance</label>
     <label><input type="checkbox" name="genres" value="Fantasy"> Fantasy</label>
     <label><input type="checkbox" name="genres" value="Science Fiction"> Science Fiction</label>
@@ -406,14 +412,7 @@
     <label><input type="checkbox" name="genres" value="Erotica"> Erotica</label>
     <label><input type="checkbox" name="genres" value="Children's books"> Children's books</label>
     <label><input type="checkbox" name="genres" value="Other"> Other</label>
-  </div>
-
-  <input
-    id="otherGenre"
-    name="otherGenre"
-    placeholder="If Other, enter genre"
-    style="margin-top: 0.8rem; display: none;"
-  >
+  </div></details>
 </div>
 </section>
 
@@ -708,13 +707,6 @@ const email = clean(form.email.value);
         const selectedGenres = Array.from(form.querySelectorAll('input[name="genres"]:checked'))
   .map(input => input.value);
 
-const otherGenreInput = document.getElementById("otherGenre");
-const otherGenre = clean(otherGenreInput.value);
-
-if (selectedGenres.includes("Other") && otherGenre) {
-  selectedGenres[selectedGenres.indexOf("Other")] = otherGenre;
-}
-
 const genres = selectedGenres.join(", ");
         const bio =
   clean(form.bio.value);
@@ -896,19 +888,6 @@ selected_legacy_book_ids: []
         button.textContent = "Submit Author Profile";
       }
     });
-
-    document.querySelectorAll('input[name="genres"]').forEach(input => {
-  input.addEventListener("change", () => {
-    const otherGenreInput = document.getElementById("otherGenre");
-    const otherChecked = document.querySelector('input[name="genres"][value="Other"]').checked;
-
-    otherGenreInput.style.display = otherChecked ? "block" : "none";
-
-    if (!otherChecked) {
-      otherGenreInput.value = "";
-    }
-  });
-});
 
   async function loadIncludes() {
     const header = await fetch('includes/header.html');

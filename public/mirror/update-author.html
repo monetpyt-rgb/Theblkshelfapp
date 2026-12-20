@@ -308,6 +308,12 @@
       }
     }
   </style>
+<style>
+.submission-menu{border:1px solid rgba(245,221,185,.45);border-radius:12px;margin:.5rem 0;min-width:0}
+.submission-menu summary{cursor:pointer;padding:.8rem;overflow-wrap:anywhere}
+.submission-menu[open] summary{border-bottom:1px solid rgba(245,221,185,.25)}
+.submission-menu>.genre-options,.submission-menu>.pill-options,.submission-menu>.checkbox-grid{padding:.65rem;max-height:18rem;overflow-y:auto;overscroll-behavior:contain}
+</style>
 </head>
 
 <body>
@@ -363,7 +369,7 @@
   <div>
   <label>Primary Genres *</label>
 
-  <div class="genre-options" id="genreOptions">
+  <details class="submission-menu"><summary>Choose genres (select all that apply)</summary><div class="genre-options" id="genreOptions">
     <label><input type="checkbox" name="genres" value="Romance"> Romance</label>
     <label><input type="checkbox" name="genres" value="Fantasy"> Fantasy</label>
     <label><input type="checkbox" name="genres" value="Science Fiction"> Science Fiction</label>
@@ -381,14 +387,7 @@
     <label><input type="checkbox" name="genres" value="Erotica"> Erotica</label>
     <label><input type="checkbox" name="genres" value="Children's books"> Children's books</label>
     <label><input type="checkbox" name="genres" value="Other"> Other</label>
-  </div>
-
-  <input
-    id="otherGenre"
-    name="otherGenre"
-    placeholder="If Other, enter genre"
-    style="margin-top: 0.8rem; display: none;"
-  >
+  </div></details>
 </div>
 </section>
 
@@ -577,47 +576,16 @@ function normalizeGenreList(value) {
 }
 
 function applyAuthorGenres(value) {
-  const storedGenres =
-    normalizeGenreList(value);
-
-  const knownGenreValues =
-    Array.from(
-      document.querySelectorAll(
-        'input[name="genres"]'
-      )
-    ).map(input => input.value);
-
-  const customGenres =
-    storedGenres.filter(
-      genre =>
-        !knownGenreValues.includes(genre)
-    );
-
-  document
-    .querySelectorAll(
-      'input[name="genres"]'
-    )
-    .forEach(input => {
-      input.checked =
-        storedGenres.includes(input.value);
-    });
-
-  const otherCheckbox =
-    document.querySelector(
-      'input[name="genres"][value="Other"]'
-    );
-
-  const otherGenreInput =
-    document.getElementById(
-      "otherGenre"
-    );
-
-  if (customGenres.length) {
-    otherCheckbox.checked = true;
-    otherGenreInput.style.display = "block";
-    otherGenreInput.value =
-      customGenres.join(", ");
-  }
+  const storedGenres = normalizeGenreList(value);
+  const container = document.getElementById("genreOptions");
+  container.querySelectorAll("[data-existing-genre]").forEach(x=>x.remove());
+  const known = [...container.querySelectorAll('input[name="genres"]')].map(x=>x.value);
+  storedGenres.filter(genre=>!known.includes(genre)).forEach(genre=>{
+    const label=document.createElement("label"), input=document.createElement("input");
+    label.dataset.existingGenre="true"; input.type="checkbox"; input.name="genres"; input.value=genre; input.checked=true;
+    label.append(input,document.createTextNode(" "+genre+" (existing)"));container.append(label);
+  });
+  container.querySelectorAll('input[name="genres"]').forEach(input=>{input.checked=storedGenres.includes(input.value);});
 }
 
 function populateAuthorForm(author) {
@@ -778,26 +746,10 @@ let replacementPhotoPath =
         ).map(
           input => input.value
         );
-
-      const otherGenre =
-        clean(
-          document.getElementById(
-            "otherGenre"
-          ).value
-        );
-
-      if (
-        selectedGenres.includes("Other") &&
-        otherGenre
-      ) {
-        selectedGenres[
-          selectedGenres.indexOf(
-            "Other"
-          )
-        ] = otherGenre;
-      }
-
+      if (!selectedGenres.length) throw new Error("Choose at least one genre.");
       const payload = {
+        request_status: "pending",
+        submission_source: "approved_author_book_form",
 
         request_id:
           requestId,
@@ -920,19 +872,6 @@ let replacementPhotoPath =
         "Submit Profile Update";
     }
 
-});
-
-    document.querySelectorAll('input[name="genres"]').forEach(input => {
-  input.addEventListener("change", () => {
-    const otherGenreInput = document.getElementById("otherGenre");
-    const otherChecked = document.querySelector('input[name="genres"][value="Other"]').checked;
-
-    otherGenreInput.style.display = otherChecked ? "block" : "none";
-
-    if (!otherChecked) {
-      otherGenreInput.value = "";
-    }
-  });
 });
 
 async function loadApprovedAuthor() {
