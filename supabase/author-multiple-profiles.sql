@@ -114,7 +114,7 @@ begin
  insert into public.book_update_requests(request_id,book_id,author_id,author_name,email,proposed_data,replacement_cover_path,request_status,submission_source) values(rid,bid,aid,a."AUTHOR_NAME",email,data,c,'pending','approved_author_book_form');
  end if;
  elsif p_kind='profile' then
- data:=jsonb_build_object('author_name',coalesce(nullif(trim(p_data->>'author_name'),''),a."AUTHOR_NAME"),'email_address',coalesce(nullif(trim(p_data->>'email_address'),''),email),'genres',p_data->>'genres','bio',p_data->>'bio','website',p_data->>'website','amazon',p_data->>'amazon','instagram',p_data->>'instagram','facebook',p_data->>'facebook','tiktok',p_data->>'tiktok','goodreads',p_data->>'goodreads','substack',p_data->>'substack','other_socials',p_data->>'other_socials');
+ data:=jsonb_build_object('author_name',coalesce(nullif(trim(p_data->>'author_name'),''),a."AUTHOR_NAME"),'email_address',coalesce(nullif(trim(p_data->>'email_address'),''),email),'genres',case when jsonb_typeof(p_data->'genres')='array' then p_data->'genres' else to_jsonb(array(select trim(g) from regexp_split_to_table(coalesce(p_data->>'genres',''),',') g where trim(g)<>'')) end,'bio',p_data->>'bio','website',p_data->>'website','amazon',p_data->>'amazon','instagram',p_data->>'instagram','facebook',p_data->>'facebook','tiktok',p_data->>'tiktok','goodreads',p_data->>'goodreads','substack',p_data->>'substack','other_socials',p_data->>'other_socials');
  insert into public.author_update_requests(request_id,author_id,author_name,email,proposed_data,replacement_photo_path,request_status,submission_source) values(rid,aid,a."AUTHOR_NAME",email,data,c,'pending','approved_author_book_form');
  else raise exception 'Unknown submission type'; end if;
  return rid;
