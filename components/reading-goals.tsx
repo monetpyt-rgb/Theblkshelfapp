@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { BookOpen, CalendarDays, CircleCheck, Eye, LockKeyhole, Pencil, Trophy, UsersRound } from "lucide-react";
 import { readerApi } from "@/lib/reader-api-client";
+import { Shelflings } from "./shelflings";
 import type { ReaderSession } from "@/lib/reader-auth";
 import { goalKeys, goalLimits, localDay, readingSummary, type GoalBook, type GoalData, type Goals, type GoalSummary } from "@/lib/reading-goals";
 
@@ -90,6 +91,7 @@ export function ReadingGoals({session,books,saved}:{session:ReaderSession;books:
       <div className="ss-goal-actions"><button type="button" className="ss-btn" disabled={busy} onClick={()=>setDraft(null)}>Cancel</button><button type="submit" className="ss-btn ss-primary" disabled={busy}>{busy?"Saving…":"Save goals"}</button></div>
     </form>}
     {summary&&<GoalOverview summary={summary} authorsReady={books.length>0||!data?.completions.length}/>}
+    {summary&&<Shelflings key={session.user.id} session={session} revision={JSON.stringify([summary.goals,summary.monthlyBooks,summary.yearlyBooks,summary.monthlyAuthors,summary.yearlyAuthors])}/>}
     {summary&&<p className="ss-goal-note">New authors count when you finish your first known book by them. Books count when marked Read.</p>}
     {summary&&summary.undatedBooks>0&&<p className="ss-goal-note">{summary.undatedBooks} {summary.undatedBooks===1?"book needs":"books need"} a finish date to count toward time-based goals.</p>}
     {finished.length>0&&!dateEditor&&<button type="button" className="ss-btn" onClick={()=>{setDateEditor(true);choose(finished[0].bookId);setNotice("");}}><CalendarDays size={16}/> Add or edit finish dates</button>}
