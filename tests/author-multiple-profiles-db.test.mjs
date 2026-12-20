@@ -32,7 +32,7 @@ async function admin(){await db.exec('reset role');}
 const draft={title:'A secret draft',visibility:'private',status:'Drafting',progress:10,genres:'Romance',word_count:11,share_progress:true};
 await login(alice);assert.equal(await call('claim'),'a');const original=await call('save_wip',[draft]);await login(bob);assert.equal(await call('claim'),'b');
 await admin();await db.exec(`insert into public.authors("AUTHOR_ID","AUTHOR_NAME","APPROVAL","EMAIL") values ('a2','Second pen','Approved','a@tests.invalid'),('a3','Third pen','Approved','a3@tests.invalid'),('pending','Pending pen','Pending','a@tests.invalid')`);
-await db.exec(read('author-multiple-profiles.sql'));await db.exec(read('author-multiple-profiles.sql'));
+await db.exec(read('author-multiple-profiles.sql'));await db.exec(read('author-multiple-profiles.sql'));await db.exec(read('author-submission-contract.sql'));await db.exec(read('author-submission-contract.sql'));
 await login(alice);assert.deepEqual((await call('profiles')).map(x=>x.id),['a']);assert.equal((await call('manager_for',['a'])).wips[0].id,original);
 await assert.rejects(call('manager_for',['b']),/approved author profile required/i);
 await assert.rejects(call('email_begin_for',[alice,'a@tests.invalid',randomUUID(),'a'.repeat(64),'a2']),/permission denied/);
@@ -71,6 +71,16 @@ assert.equal((await call('annual_for',['a',2026])).goals.manuscript_goal,2);
 assert.equal((await call('annual_for',['a2',2026])).goals.manuscript_goal,5);
 const req=await call('submit_for',['a2','new',{title:'Second pen book'},null]);assert.equal((await call('manager_for',['a2'])).submissions[0].id,req);
 assert.equal((await call('manager_for',['a'])).submissions.length,0);
+const formData={title:'Typed book',description:'A test description',release_date:'2027-01-01',primary_genre:'Romance',sub_genres:['Dark Romance'],vibes:['Dark & Twisted'],representation:['Plus Size Lead'],spice_level:'N/A',age_range:'Adult',available_formats:['Ebook'],retailer_links:{amazon:'https://example.invalid'},word_count:50000,page_count:200,series_name:'Series',series_number:1,audio:{has_audiobook:false,narrators:'',link:''},kids:{category:''},co_authors:[]};
+const typedReq=await call('submit_for',['a2','new',formData,null]);
+const profileReq=await call('submit_for',['a2','profile',{author_name:'Second pen',email_address:'a@tests.invalid',genres:['Romance','Fantasy'],bio:'New bio',website:'https://example.invalid'},null]);
+await admin();
+const savedBook=(await db.query('select * from public.book_submissions where submission_id=$1',[typedReq])).rows[0];
+assert.equal(savedBook.author_id,'a2');assert.equal(savedBook.account_id,alice);assert.equal(savedBook.submission_status,'pending');assert.equal(savedBook.word_count,50000);assert.deepEqual(JSON.parse(savedBook.sub_genres),['Dark Romance']);assert.deepEqual(savedBook.available_formats,['Ebook']);assert.deepEqual(savedBook.retailer_links,{amazon:'https://example.invalid'});
+const savedProfile=(await db.query('select * from public.author_update_requests where request_id=$1',[profileReq])).rows[0];
+assert.equal(savedProfile.author_id,'a2');assert.equal(savedProfile.request_status,'pending');assert.deepEqual(savedProfile.proposed_data.genres,['Romance','Fantasy']);assert.equal(savedProfile.proposed_data.bio,'New bio');
+await login(alice);
+
 await assert.rejects(call('submit_for',['a2','book',{book_id:'b1',title:'Stolen'},null]),/not found/i);
 await assert.rejects(call('submit_for',['a','new',{title:'Wrong pen'},secondDraft]),/complete your project/i);
 await login(bob);assert.deepEqual((await call('profiles')).map(x=>x.id),['b']);
