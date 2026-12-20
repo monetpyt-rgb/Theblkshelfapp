@@ -69,3 +69,52 @@ test('writing and Shelfling database RPCs isolate authors, deduplicate correctio
  await login(null);await assert.rejects(call('blk_shelfling_dashboard','',day),/permission denied/i);
  } finally {await db.close();}
 });
+
+test('goal accordion starts closed, toggles independently, and keeps editor and companion children mounted',async()=>{
+ const {createRequire}=await import('node:module');
+ const {default:ts}=await import('typescript');
+ const {default:vm}=await import('node:vm');
+ const {createElement}=await import('react');
+ const {renderToStaticMarkup}=await import('react-dom/server');
+ const require=createRequire(import.meta.url);
+ const file=readFileSync(new URL('../components/goal-accordion.tsx',import.meta.url),'utf8');
+ const js=ts.transpileModule(file,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+ // Exercise the component's real render tree and toggle callback with isolated
+ // hook instances; use actual React markup generation for accessibility checks.
+ function panel(label,id,showLabel,hideLabel,child){
+   let initialized=false,state;
+   const exports={};
+   vm.runInNewContext(js,{exports,require(name){
+     if(name==='react') return {useId:()=>id,useState(initial){if(!initialized){state=initial;initialized=true;}return [state,update=>{state=typeof update==='function'?update(state):update;}];}};
+     if(name.endsWith('.css'))return {};
+     return require(name);
+   }});
+   const render=()=>exports.GoalAccordion({label,heading:createElement('h3',null,label),summary:createElement('span',null,'Actual progress'),children:child,showLabel,hideLabel});
+   const toggle=()=>render().props.children[0].props.children[1].props.onClick();
+   return {render,toggle};
+ }
+ const editor=createElement('input',{defaultValue:'1234',name:'draft'});
+ const pet=createElement('div',null,'Existing companion');
+ const reader=panel('Reading goals','reader',undefined,undefined,editor);
+ const author=panel('Author writing goals','author',undefined,undefined,editor);
+ const pets=panel('Reader Shelflings','pets','View','Hide',pet);
+ const markup=p=>renderToStaticMarkup(p.render());
+ for(const p of [reader,author,pets]) assert.match(markup(p),/aria-expanded="false".*?aria-controls="[^"]+"/);
+ assert.match(markup(reader),/View Goals/);assert.match(markup(reader),/aria-hidden="true" inert=""/);
+ assert.match(markup(reader),/Actual progress/);assert.match(markup(reader),/value="1234"/);
+ reader.toggle();assert.match(markup(reader),/aria-expanded="true"/);assert.match(markup(reader),/Hide Goals/);
+ assert.doesNotMatch(markup(reader),/inert=""/);assert.match(markup(author),/aria-expanded="false"/);
+ assert.match(markup(pets),/aria-expanded="false"/);
+ pets.toggle();assert.match(markup(pets),/aria-expanded="true"/);assert.match(markup(pets),/Existing companion/);
+ reader.toggle();assert.match(markup(reader),/aria-expanded="false"/);assert.match(markup(pets),/aria-expanded="true"/);
+ reader.toggle();assert.equal(reader.render().props.children[2].props.children.props.children.props.children,editor);
+ const css=readFileSync(new URL('../components/shelflings.css',import.meta.url),'utf8');
+ assert.match(css,/grid-template-rows:0fr/);assert.match(css,/grid-template-rows:1fr/);
+ assert.match(css,/prefers-reduced-motion:reduce/);assert.match(css,/min-height:44px/);
+ for(const name of ['reading-goals','writing-goals','shelflings']){
+   const source=readFileSync(new URL('../components/'+name+'.tsx',import.meta.url),'utf8');
+   assert.match(source,/<GoalAccordion /);assert.match(source,/<\/GoalAccordion>/);
+ }
+ const app=readFileSync(new URL('../app/page.tsx',import.meta.url),'utf8');
+ assert.match(app,/\.some\(activeEditor\)/);assert.match(app,/aria-hidden="true"\]:not\(\.ga-content-grid\)/);
+});

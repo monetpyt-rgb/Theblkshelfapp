@@ -416,10 +416,17 @@ export default function BlkShelfApp() {
     const edited = new Set<Element>();
     let lastInteraction = 0;
     const visible = (element: Element) => element.isConnected && !element.closest('[hidden],[aria-hidden="true"]') && element.getClientRects().length > 0;
+    // Accordion controls keep their editors mounted. Closing a goal panel must
+    // not make a previously edited form eligible for an automatic app reload.
+    const activeEditor = (element: Element) => visible(element) || (
+      element.isConnected && Boolean(element.closest(".ga-content-grid")) &&
+      !element.closest('[hidden],[aria-hidden="true"]:not(.ga-content-grid)')
+    );
     const markInteraction = (event: Event) => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target) return;
       lastInteraction = Date.now();
+      if (event.type === "click" && target.closest(".ga-toggle")) return;
       // Only actual interactions with an editor block automatic updates. A
       // blank display-name form sitting on My Shelf is not an unsaved edit.
       const editor = target.closest('form, .ss-edit, .as-form, [contenteditable="true"]');
@@ -433,7 +440,7 @@ export default function BlkShelfApp() {
     const protectedEdit = () => {
       if (authRestoring.current || recoveryActive.current || shelfSaving.current || authorSaving.current || Array.from(document.querySelectorAll('[role="dialog"]')).some(visible)) return true;
       for (const form of edited) if (!form.isConnected) edited.delete(form);
-      if ([...edited].some(visible)) return true;
+      if ([...edited].some(activeEditor)) return true;
       return Array.from(document.querySelectorAll<HTMLIFrameElement>("[data-shelf-screen]:not([hidden]) .embedded-site-frame")).some(frame => {
         try { return Boolean(frame.contentDocument?.querySelector("form, textarea")); }
         catch { return true; }
