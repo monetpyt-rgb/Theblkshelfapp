@@ -18,3 +18,30 @@
 .as-manager-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .as-manager-tabs button:last-child:nth-child(odd){grid-column:1/-1}
 @media(min-width:640px){.as-manager-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}.as-manager-tabs button:last-child:nth-child(odd){grid-column:auto}}
+
+/* Compact, independently controlled goal panels; animate track size instead of
+   fixed heights so every tracker, form and nested companion fits at any width. */
+.ga-accordion,.ga-title,.ga-clip,.ga-content{min-width:0}
+.ga-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.55rem .8rem}
+.ga-title{flex:1 1 7rem;overflow-wrap:anywhere}
+.ga-title h2,.ga-title h3{margin:0;line-height:1.2}
+.ss .ga-title h2{font-size:clamp(1.35rem,5.4vw,1.85rem)}
+.ss .ga-title h3{font-size:clamp(1.2rem,4.8vw,1.6rem);margin:0}
+.as-account .ga-title h3{font-size:clamp(1.18rem,4.5vw,1.45rem)}
+.ga-accordion .ga-toggle{display:inline-flex;align-items:center;justify-content:center;gap:.35rem;flex:0 0 auto;max-width:100%;min-height:44px;padding:.5rem .78rem;border-radius:999px;border:1px solid var(--as-manager-border,#c5a381);background:transparent;color:inherit;font:500 .85rem/1.25 system-ui,sans-serif;white-space:nowrap;cursor:pointer}
+.ga-toggle:focus-visible{outline:2px solid var(--as-manager-accent,var(--ss-accent,#efbd75));outline-offset:2px}
+.ga-chevron{flex:none;transition:transform 260ms ease}
+.ga-toggle[aria-expanded=true] .ga-chevron{transform:rotate(180deg)}
+.ga-summary-grid,.ga-content-grid{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows 280ms ease,opacity 220ms ease,visibility 0s linear 280ms}
+.ga-summary-grid[data-visible=true],.ga-content-grid[data-visible=true]{grid-template-rows:1fr;opacity:1;visibility:visible;transition-delay:0s}
+.ga-clip{min-height:0;overflow:hidden}
+.ga-summary{padding-top:.5rem;font-size:.82rem;line-height:1.5;color:#d6c4ad;display:grid;gap:.1rem;overflow-wrap:anywhere}
+.ga-content{padding:.8rem 3px 3px;min-width:0}
+.ga-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:.5rem;margin-bottom:.75rem}
+.ga-writing-panel{border:1px solid #765644;background:#261a13e8;border-radius:16px}
+.ga-writing-content{display:flex;flex-direction:column;gap:.8rem}
+.ga-writing-content .sl-section{margin-top:0}
+.sl-section .ga-content>.sl-header{margin-top:0}
+.sl-section .ga-content>small{font-size:.75rem;opacity:.8}
+@media(max-width:360px){.ga-heading{gap:.4rem}.ga-accordion .ga-toggle{font-size:.79rem;padding:.45rem .6rem}.ga-title{flex-basis:6rem}}
+@media(prefers-reduced-motion:reduce){.ga-summary-grid,.ga-content-grid,.ga-chevron{transition:none!important}}

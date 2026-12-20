@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { BookOpen, CalendarDays, CircleCheck, Eye, LockKeyhole, Pencil, Trophy, UsersRound } from "lucide-react";
 import { readerApi } from "@/lib/reader-api-client";
 import { Shelflings } from "./shelflings";
+import { GoalAccordion } from "./goal-accordion";
 import type { ReaderSession } from "@/lib/reader-auth";
 import { goalKeys, goalLimits, localDay, readingSummary, type GoalBook, type GoalData, type Goals, type GoalSummary } from "@/lib/reading-goals";
 
@@ -17,6 +18,10 @@ function GoalMeter({label,value,target,author=false}:{label:string;value:number|
     <strong>{value===null?"—":value}{target>0&&<small> / {target}</small>}</strong>
     {target>0&&value!==null?<progress value={Math.min(value,target)} max={target} aria-label={label}/>:<small>{target===0?"No target set":"Loading catalog…"}</small>}
   </div>;
+}
+function ReadingProgressSummary({summary,authorsReady=true}:{summary:Omit<GoalSummary,"undatedBooks">;authorsReady?:boolean}) {
+ const books=(value:number,target:number)=>value.toLocaleString()+(target>0?" / "+target.toLocaleString():"");
+ return <><span>{books(summary.monthlyBooks,summary.goals.monthlyBooks)} books this month · {books(summary.yearlyBooks,summary.goals.yearlyBooks)} this year</span>{authorsReady&&<span>{books(summary.yearlyAuthors,summary.goals.yearlyAuthors)} new {summary.yearlyAuthors===1&&summary.goals.yearlyAuthors===0?"author":"authors"} this year</span>}</>;
 }
 function GoalOverview({summary,authorsReady=true}:{summary:Omit<GoalSummary,"undatedBooks">;authorsReady?:boolean}) {
   const today=new Date();
@@ -76,10 +81,9 @@ export function ReadingGoals({session,books,saved}:{session:ReaderSession;books:
     finally{setBusy(false);}
   }
   return <section className="ss-box ss-goals" aria-label="Reading goals">
-    <div className="ss-heading">
-      <div><p className="eyebrow">{data?.goals.shared?"Shared with profile visitors":"Private by default"}</p><h2>Reading goals</h2></div>
-      {data&&!draft?<button type="button" className="ss-btn ss-primary" onClick={()=>{setDraft({...data.goals});setNotice("");}}><Pencil size={15}/> Edit goals</button>:null}
-    </div>
+    <GoalAccordion label="Reading goals" heading={<><p className="eyebrow">{data?.goals.shared?"Shared with profile visitors":"Private by default"}</p><h2>Reading goals</h2></>}
+      summary={summary?<ReadingProgressSummary summary={summary} authorsReady={books.length>0||!data?.completions.length}/>:problem?"Goals unavailable. View goals to retry.":"Loading reading progress…"}>
+      {data&&!draft?<div className="ga-actions"><button type="button" className="ss-btn ss-primary" onClick={()=>{setDraft({...data.goals});setNotice("");}}><Pencil size={15}/> Edit goals</button></div>:null}
     {problem&&<p role="alert">{problem} {!data&&<button type="button" className="ss-btn" onClick={()=>retry(v=>v+1)}>Try again</button>}</p>}
     {notice&&<p role="status">{notice}</p>}
     {!data&&!problem?<p role="status">Loading reading goals…</p>:null}
@@ -101,6 +105,7 @@ export function ReadingGoals({session,books,saved}:{session:ReaderSession;books:
       <label>Date finished<input type="date" min="1900-01-01" max={localDay()} value={date} onChange={e=>setDate(e.target.value)} required disabled={busy}/></label>
       <div className="ss-goal-actions"><button type="button" className="ss-btn" disabled={busy} onClick={()=>setDateEditor(false)}>Cancel</button><button type="button" className="ss-btn" disabled={busy} onClick={e=>void saveDate(e,true)}>Clear date</button><button type="submit" className="ss-btn ss-primary" disabled={busy||!date}>{busy?"Saving…":"Save date"}</button></div>
     </form>}
+    </GoalAccordion>
   </section>;
 }
 
@@ -111,5 +116,5 @@ export function SharedReadingGoals({address}:{address:{handle?:string;token?:str
     readerApi<Omit<GoalSummary,"undatedBooks">|null>(api,null,"POST",address).then(v=>{if(active)setSummary(v);}).catch(()=>{});
     return ()=>{active=false;};
   },[address.handle,address.token]);
-  return summary?<section className="ss-box ss-goals" aria-label="Shared reading goals"><h2>Reading goals</h2><GoalOverview summary={summary}/></section>:null;
+  return summary?<section className="ss-box ss-goals" aria-label="Shared reading goals"><GoalAccordion label="Shared reading goals" heading={<h2>Reading goals</h2>} summary={<ReadingProgressSummary summary={summary}/>}><GoalOverview summary={summary}/></GoalAccordion></section>:null;
 }
