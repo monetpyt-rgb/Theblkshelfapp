@@ -11,6 +11,7 @@ export function localModule(path) {
   if (modules.has(path)) return modules.get(path);
   let source = readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
   const dependencies = {
+    '"./submission-options"': "lib/submission-options.ts",
     '"./supabase-config"': "lib/supabase-config.ts",
     '"@/lib/reader-server"': "lib/reader-server.ts",
     '"@/lib/reader-storage"': "lib/reader-storage.ts",

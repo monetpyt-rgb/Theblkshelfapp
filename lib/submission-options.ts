@@ -1,0 +1,9 @@
+// Canonical choices copied from the supplied original BLK Shelf submission forms.
+export const GENRES = ["Romance", "Fantasy", "Science Fiction", "Thriller / Suspense", "Mystery / Crime", "Horror", "Literary Fiction", "Historical Fiction", "Urban Fiction", "Contemporary Fiction", "Young Adult (YA)", "Nonfiction", "Christian Fiction", "Journals", "Erotica", "Children's books", "Other"] as const;
+export const SUBGENRES = ["Urban Romance", "Paranormal Romance", "Dark Romance", "Mafia Romance", "Billionaire Romance", "Contemporary Romance", "Romantic Suspense", "Fantasy Romance (Romantasy)", "Epic Fantasy", "Urban Fantasy/Fiction", "Workplace Romance", "Dark Fantasy", "Sword & Sorcery", "Mythological Fantasy", "Street Lit", "Trap Lit", "Drama", "Psychological Thriller", "Legal Thriller", "Crime Thriller", "Detective Mystery", "Supernatural Horror", "Psychological Horror", "Gore / Extreme Horror", "Faith Based", "Sports Romance", "Memoir", "Self-help", "Devotional", "Motivational", "Dystopian"] as const;
+export const VIBES = ["Hot & Heavy 🌶️", "Worth the Wait (Slow Burn)", "No Breathers (Fast-Paced)", "Emotional Damage", "Soft Life (Cozy)", "Ain't Nothing Sweet (Gritty)", "Dark & Twisted", "Healing / Redemption", "Found Family", "Everybody Got Issues", "Plot gonna Plot", "Character-Driven"] as const;
+export const REPRESENTATION = ["Plus Size Lead", "Lead with a Disability", "Neurodivergent Characters", "LGBTQ+", "Interracial", "Multicultural", "Seasoned Adults"] as const;
+export const SPICE_LEVELS = ["N/A", "🌶️ Bell Pepper", "🌶️🌶️ Jalapeño", "🌶️🌶️🌶️ Cayenne", "🌶️🌶️🌶️🌶️ Habanero", "🌶️🌶️🌶️🌶️🌶️ Ghost Pepper"] as const;
+export const AGE_RANGES = ["Children", "Middle Grade", "Young Adult (YA)", "New Adult", "Adult", "All Ages"] as const;
+export const FORMATS = ["Ebook", "Paperback", "Hardcover", "Audiobook"] as const;
+export const KIDS_CATEGORIES = ["Picture Book", "Early Reader", "Middle Grade", "Young Adult", "Educational / Activity"] as const;

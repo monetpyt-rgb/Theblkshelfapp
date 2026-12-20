@@ -298,6 +298,12 @@
       }
     }
   </style>
+<style>
+.submission-menu{border:1px solid rgba(245,221,185,.45);border-radius:12px;margin:.5rem 0;min-width:0}
+.submission-menu summary{cursor:pointer;padding:.8rem;overflow-wrap:anywhere}
+.submission-menu[open] summary{border-bottom:1px solid rgba(245,221,185,.25)}
+.submission-menu>.genre-options,.submission-menu>.pill-options,.submission-menu>.checkbox-grid{padding:.65rem;max-height:18rem;overflow-y:auto;overscroll-behavior:contain}
+</style>
 </head>
 
 <body>
@@ -330,7 +336,7 @@
 
             <div class="form-field full">
   <label>Event Type *</label>
-  <div class="pill-options">
+  <details class="submission-menu"><summary>Choose event types</summary><div class="pill-options">
     <label class="pill-check"><input type="checkbox" name="event_types" value="Author Signing"> Author Signing</label>
     <label class="pill-check"><input type="checkbox" name="event_types" value="Author Meetup"> Author Meetup</label>
     <label class="pill-check"><input type="checkbox" name="event_types" value="Book Festival"> Book Festival</label>
@@ -346,7 +352,7 @@
     <label class="pill-check"><input type="checkbox" name="event_types" value="Virtual Event"> Virtual Event</label>
     <label class="pill-check"><input type="checkbox" name="event_types" value="Community Event"> Community Event</label>
     <label class="pill-check"><input type="checkbox" name="event_types" value="Other"> Other</label>
-  </div>
+  </div></details>
 </div>
 
             <div class="form-field full">
@@ -383,7 +389,7 @@
 
             <div class="form-field">
               <label for="timezone">Time Zone</label>
-              <input class="field" id="timezone" name="timezone" type="text" placeholder="Eastern, Central, etc.">
+              <select class="field" id="timezone" name="timezone"><option value="">Select time zone (optional)</option><option>Eastern</option><option>Central</option><option>Mountain</option><option>Pacific</option><option>Alaska</option><option>Hawaii</option><option>Atlantic</option><option>UTC</option><option>Other</option></select>
             </div>
 
             <div class="form-field">
@@ -542,18 +548,18 @@
           <h2>Discoverability</h2>
 
           <label>Audience</label>
-          <div class="pill-options" id="audienceOptions">
+          <details class="submission-menu"><summary>Choose audiences</summary><div class="pill-options" id="audienceOptions">
   <label class="pill-check"><input type="checkbox" name="audiences" value="Children"> Children</label>
   <label class="pill-check"><input type="checkbox" name="audiences" value="Middle Grade"> Middle Grade</label>
   <label class="pill-check"><input type="checkbox" name="audiences" value="Young Adult"> Young Adult</label>
   <label class="pill-check"><input type="checkbox" name="audiences" value="Adult"> Adult</label>
   <label class="pill-check"><input type="checkbox" name="audiences" value="All Ages" id="allAgesCheckbox"> All Ages</label>
-</div>
+</div></details>
 
           <br>
 
           <label>Genres</label>
-          <div class="pill-options">
+          <details class="submission-menu"><summary>Choose genres</summary><div class="pill-options">
   <label class="pill-check"><input type="checkbox" name="genres" value="Romance"> Romance</label>
   <label class="pill-check"><input type="checkbox" name="genres" value="Fantasy"> Fantasy</label>
   <label class="pill-check"><input type="checkbox" name="genres" value="Science Fiction"> Science Fiction</label>
@@ -562,19 +568,19 @@
   <label class="pill-check"><input type="checkbox" name="genres" value="Poetry"> Poetry</label>
   <label class="pill-check"><input type="checkbox" name="genres" value="Nonfiction"> Nonfiction</label>
   <label class="pill-check"><input type="checkbox" name="genres" value="General"> General</label>
-</div>
+</div></details>
 
           <br>
 
           <label>Event Focus</label>
-          <div class="pill-options">
+          <details class="submission-menu"><summary>Choose event focus</summary><div class="pill-options">
   <label class="pill-check"><input type="checkbox" name="event_focus" value="Black Authors"> Black Authors</label>
   <label class="pill-check"><input type="checkbox" name="event_focus" value="Indie Authors"> Indie Authors</label>
   <label class="pill-check"><input type="checkbox" name="event_focus" value="Readers"> Readers</label>
   <label class="pill-check"><input type="checkbox" name="event_focus" value="Writers"> Writers</label>
   <label class="pill-check"><input type="checkbox" name="event_focus" value="Vendors"> Vendors</label>
   <label class="pill-check"><input type="checkbox" name="event_focus" value="Families"> Families</label>
-</div>
+</div></details>
         </section>
 
         <section class="form-section">
@@ -697,6 +703,8 @@ function handleAudienceLogic(event) {
 function collectFormData() {
   const form = document.getElementById("submitEventForm");
   const formData = new FormData(form);
+  const vendor = formData.get("vendor_available") === "true";
+  const hasVirtual = ["Virtual","Hybrid"].includes(formData.get("event_format"));
 
   return {
     event_name: formData.get("event_name"),
@@ -719,16 +727,16 @@ event_types: getCheckedValues("event_types"),
     zip_code: formData.get("zip_code") || null,
     country: formData.get("country") || "United States",
 
-    virtual_link: formData.get("virtual_link") || null,
+    virtual_link: hasVirtual ? formData.get("virtual_link") || null : null,
 
-    ticket_price: formData.get("ticket_price") || null,
+    ticket_price: formData.get("free_event") === "true" ? null : formData.get("ticket_price") || null,
     registration_link: formData.get("registration_link") || null,
     event_website: formData.get("event_website") || null,
 
     vendor_available: formData.get("vendor_available") === "true",
-    vendor_application_link: formData.get("vendor_application_link") || null,
-    vendor_fee: formData.get("vendor_fee") || null,
-    vendor_deadline: formData.get("vendor_deadline") || null,
+    vendor_application_link: vendor ? formData.get("vendor_application_link") || null : null,
+    vendor_fee: vendor ? formData.get("vendor_fee") || null : null,
+    vendor_deadline: vendor ? formData.get("vendor_deadline") || null : null,
 
     audiences: getCheckedValues("audiences"),
     genres: getCheckedValues("genres"),
@@ -791,6 +799,7 @@ document
     try {
 
       const payload = collectFormData();
+      if(payload.end_date && payload.end_date < payload.start_date) throw new Error("End date must be on or after the start date.");
 
       const flyerFile =
   document.getElementById(
@@ -866,12 +875,8 @@ if (flyerFile) {
 
         payload.event_image_url =
           publicUrlData?.publicUrl || null;
+        payload.flyer_image_url = payload.event_image_url;
       }
-
-      console.log(
-        "Event submission payload:",
-        payload
-      );
 
       const {
   data: submittedEvent,

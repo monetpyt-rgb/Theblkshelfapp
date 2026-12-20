@@ -9,7 +9,7 @@
     "dev": "next dev",
     "build": "node scripts/create-release.mjs && next build --webpack",
     "start": "next start",
-    "test": "node --test tests/app-updates.test.mjs tests/author-favorites.test.mjs tests/book-spotlight.test.mjs tests/reader-auth.test.mjs tests/reader-storage.test.mjs",
+    "test": "node --test tests/app-updates.test.mjs tests/author-favorites.test.mjs tests/book-spotlight.test.mjs tests/reader-auth.test.mjs tests/reader-storage.test.mjs tests/submission-contract.test.mjs",
     "verify": "npm run test && npm run build && node scripts/check-production.mjs",
     "lint": "eslint . --ignore-pattern .next",
     "reader:backup-sql": "node scripts/reader-backup-to-sql.mjs"

@@ -542,6 +542,12 @@
 }
     
   </style>
+<style>
+.submission-menu{border:1px solid rgba(245,221,185,.45);border-radius:12px;margin:.5rem 0;min-width:0}
+.submission-menu summary{cursor:pointer;padding:.8rem;overflow-wrap:anywhere}
+.submission-menu[open] summary{border-bottom:1px solid rgba(245,221,185,.25)}
+.submission-menu>.genre-options,.submission-menu>.pill-options,.submission-menu>.checkbox-grid{padding:.65rem;max-height:18rem;overflow-y:auto;overscroll-behavior:contain}
+</style>
 </head>
 
 <body>
@@ -790,7 +796,7 @@
 
     <div class="form-field full">
       <label>Available Formats *</label>
-      <div
+      <details class="submission-menu"><summary>Choose available formats</summary><div
   class="checkbox-grid"
   id="availableFormatsOptions"
 >
@@ -805,7 +811,7 @@
   </label>
         <label class="check-card"><input type="checkbox" name="formats" value="Hardcover"> Hardcover</label>
         <label class="check-card"><input type="checkbox" name="formats" value="Audiobook" id="audiobookCheck"> Audiobook</label>
-      </div>
+      </div></details>
     </div>
 
     <div class="form-grid retailer-grid">
@@ -1328,6 +1334,14 @@ function applyCheckedValues(
 
   const selectedValues =
     normalizeBookList(storedValue);
+  container.querySelectorAll("[data-existing-option]").forEach(x=>x.remove());
+  const inputs=Array.from(container.querySelectorAll('input[type="checkbox"]'));
+  const name=inputs[0]?.name;
+  if(name)selectedValues.filter(value=>!inputs.some(x=>x.value===value)).forEach(value=>{
+    const label=document.createElement("label"),input=document.createElement("input");
+    label.className="check-card";label.dataset.existingOption="true";input.type="checkbox";input.name=name;input.value=value;
+    label.append(input,document.createTextNode(" "+value+" (existing)"));container.append(label);
+  });
 
   container
     .querySelectorAll(
@@ -1439,9 +1453,20 @@ function normalizeContributors(
   return [];
 }
 
+function preserveSelectValue(id,value) {
+  const select=document.getElementById(id);
+  select.querySelectorAll("[data-existing-option]").forEach(x=>x.remove());
+  if(value&&!Array.from(select.options).some(x=>x.value===value)){
+    const option=new Option(value+" (existing)",value);option.dataset.existingOption="true";select.add(option);
+  }
+}
 function populateExistingBook(
   book
 ) {
+  preserveSelectValue("primaryGenre",book.Genre);
+  preserveSelectValue("spiceLevel",book.Spice_Level);
+  preserveSelectValue("ageRange",book.Age_Range);
+  preserveSelectValue("kidsCategory",book.Kids_Category);
   document.getElementById(
     "title"
   ).value =
@@ -1962,17 +1987,9 @@ const requestId =
       : "BLKBS"
   );
 
-const coverPath =
-  coverFile
-    ? await uploadCover(
-        coverFile,
-        requestId,
-        title
-      )
-    : "";
-
 const subGenres =
   checkedValues("subGenres");
+if(subGenres.length>3&&submissionType==="new")throw new Error("Choose up to 3 subgenres.");
 
 const vibes =
   checkedValues("vibes");
@@ -1980,6 +1997,7 @@ const vibes =
 const formats =
   checkedValues("formats");
 
+if (vibes.length>3&&submissionType==="new")throw new Error("Choose up to 3 vibes.");
 if (!vibes.length) {
   throw new Error(
     "Please select at least one vibe."
@@ -1992,6 +2010,13 @@ if (!formats.length) {
   );
 }
 
+function integerValue(id) {
+  const value=document.getElementById(id).value.trim();
+  if(!value)return null;
+  const number=Number(value);
+  if(!Number.isSafeInteger(number)||number<(id==="seriesNumber"?1:0)||number>2147483647)throw new Error("Enter a valid whole number.");
+  return number;
+}
 const proposedData = {
   title,
   description,
@@ -2018,11 +2043,7 @@ const proposedData = {
     document.getElementById(
       "isSeriesBook"
     ).checked
-      ? clean(
-          document.getElementById(
-            "seriesNumber"
-          ).value
-        ) || null
+      ? integerValue("seriesNumber")
       : null,
 
   primary_genre:
@@ -2112,18 +2133,10 @@ vibes:
   },
 
   word_count:
-    clean(
-      document.getElementById(
-        "wordCount"
-      ).value
-    ) || null,
+    integerValue("wordCount"),
 
   page_count:
-    clean(
-      document.getElementById(
-        "pageCount"
-      ).value
-    ) || null,
+    integerValue("pageCount"),
 
   audio: {
     has_audiobook:
@@ -2132,18 +2145,18 @@ vibes:
       ),
 
     narrators:
-      clean(
+      formats.includes("Audiobook") ? clean(
         document.getElementById(
           "audioNarrators"
         ).value
-      ),
+      ) : "",
 
     link:
-      clean(
+      formats.includes("Audiobook") ? clean(
         document.getElementById(
           "audiobookLink"
         ).value
-      )
+      ) : ""
   },
 
   kids: {
@@ -2158,6 +2171,15 @@ vibes:
   co_authors:
     coAuthors
 };
+
+const coverPath =
+  coverFile
+    ? await uploadCover(
+        coverFile,
+        requestId,
+        title
+      )
+    : "";
 
 if (submissionType === "new") {
   const payload = {
@@ -2177,6 +2199,9 @@ if (submissionType === "new") {
       author.EMAIL || "",
 
     ...proposedData,
+    sub_genres: JSON.stringify(proposedData.sub_genres),
+    vibes: JSON.stringify(proposedData.vibes),
+    representation: JSON.stringify(proposedData.representation),
 
     cover_path:
       coverPath,
