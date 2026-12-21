@@ -17,7 +17,8 @@ import { handlePattern, PUBLIC_APP_ORIGIN } from "@/lib/shelfspace";
 import { MySpace, SharedSpace } from "@/components/shelfspace";
 import { watchAppUpdates } from "@/lib/app-updates";
 import { readerApi } from "@/lib/reader-api-client";
-import { AuthorShelf, AuthorAccount, AuthorNotices } from "@/components/author-shelf";
+import { AuthorShelf, AuthorAccount } from "@/components/author-shelf";
+import { NotificationInbox, type InboxNotice } from "@/components/notification-inbox";
 import { ShelflingReminder } from "@/components/shelfling-reminder";
 import { disconnectDraftDevice } from "@/lib/draft-notifications";
 import { upcomingAuthorBooks } from "@/lib/author-releases";
@@ -413,6 +414,7 @@ export default function BlkShelfApp() {
   const updateProtection = useRef<() => boolean>(() => true);
   const [availableRelease, setAvailableRelease] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [notificationOpen, setNotificationOpen] = useState(false);
   useEffect(() => {
     const edited = new Set<Element>();
     let lastInteraction = 0;
@@ -450,7 +452,11 @@ export default function BlkShelfApp() {
     updateProtection.current = protectedEdit;
     const watcher = watchAppUpdates({
       canRefresh: () => !protectedEdit() && Date.now()-lastInteraction>10000,
-      onAvailable: setAvailableRelease,
+      onAvailable: version => {
+        // Give the indicator time to be seen, then keep the existing safe automatic update.
+        if (version) lastInteraction = Date.now();
+        setAvailableRelease(version);
+      },
       onStatus: status => {
         setCheckingUpdate(status === "checking");
         if (status === "current") toast.success("You're on the latest BLK Shelf update.");
@@ -507,7 +513,7 @@ export default function BlkShelfApp() {
       visit({view:"space", address:token !== null ? {token} : {handle:handle!.toLowerCase()}});
       return;
     }
-    if ((new URLSearchParams(window.location.search).get("draftNotifications") === "1" || new URLSearchParams(window.location.search).get("shelflingReminder") === "1") && !window.history.state?.visit && !/(?:^#|&)(?:access_token|refresh_token|error|error_code|error_description)=/.test(window.location.hash)) { setView("profile"); return; }
+    if ((new URLSearchParams(window.location.search).get("draftNotifications") === "1" || new URLSearchParams(window.location.search).get("shelflingReminder") === "1") && !/(?:^#|&)(?:access_token|refresh_token|error|error_code|error_description)=/.test(window.location.hash)) { setView("profile"); setNotificationOpen(true); return; }
     const bookId = new URLSearchParams(window.location.search).get("bookId");
     if (bookId?.trim() && bookId.trim().length <= 160 && !window.history.state?.visit) {
       openEmbeddedPage("Book Spotlight", `/mirror/book.html?id=${encodeURIComponent(bookId.trim())}&source=app`);
@@ -682,6 +688,7 @@ export default function BlkShelfApp() {
     try {
       const data = await readerApi<AuthorPreferences>("/api/author-favorites", session, "PUT", { authorId, favorite });
       setAuthorPreferences(data); setAuthorLoadError(false);
+      window.dispatchEvent(new Event("blk-notifications-changed"));
       toast.success(favorite ? "Author favorited. Upcoming books will appear in My Shelf." : "Author removed from Favorites");
     } catch (error) { toast.error(error instanceof Error ? error.message : "This author couldn't be saved."); }
     finally { authorSaving.current = false; setAuthorBusy(false); }
@@ -690,7 +697,7 @@ export default function BlkShelfApp() {
   async function dismissRelease(bookId: string) {
     if (!readerSession || authorSaving.current) return;
     authorSaving.current = true; setAuthorBusy(true);
-    try { setAuthorPreferences(await readerApi<AuthorPreferences>("/api/author-favorites", readerSession, "POST", { bookId })); }
+    try { setAuthorPreferences(await readerApi<AuthorPreferences>("/api/author-favorites", readerSession, "POST", { bookId })); window.dispatchEvent(new Event("blk-notifications-changed")); }
     catch (error) { toast.error(error instanceof Error ? error.message : "This update couldn't be dismissed."); }
     finally { authorSaving.current = false; setAuthorBusy(false); }
   }
@@ -714,6 +721,7 @@ export default function BlkShelfApp() {
         ? await shelfRequest(session, "PUT", action)
         : await shelfRequest(session, "DELETE", undefined, action.bookId);
       applyShelfData(synced);
+      window.dispatchEvent(new Event("blk-notifications-changed"));
       toast.success(action.favorite !== undefined ? action.favorite ? "Added to Favorites" : "Removed from Favorites" : action.status ? `Marked as ${action.status === "Finished" ? "Read" : action.status}` : "Removed from My Shelf");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Your shelf couldn't be updated.");
@@ -991,9 +999,10 @@ export default function BlkShelfApp() {
         {!authReady ? <><div className="account-icon"><LoaderCircle size={23} className="spin" /></div><div className="account-copy"><strong>Checking your account…</strong><p>Getting your shelf ready.</p></div></> : readerSession ? <><div className="account-avatar">{readerDisplayName(readerSession).charAt(0).toUpperCase()}</div><div className="account-copy"><span>Reader account</span><strong>{readerDisplayName(readerSession)}</strong><p>{readerSession.user.email}</p></div><button type="button" className="account-quiet-button" onClick={() => void handleSignOut()}><LogOut size={16} /> Log out</button></> : <><div className="account-icon"><Star size={23} /></div><div className="account-copy"><span>Reader account</span><strong>Save your next favorite</strong><p>Build a shelf that follows you everywhere.</p></div><div className="account-actions"><button type="button" className="primary-button" onClick={() => openAuth("signup")}><UserRound size={16} /> Create account</button><button type="button" className="account-quiet-button" onClick={() => openAuth("login")}><LogIn size={16} /> Log in</button></div></>}
       </div>
       {readerSession && <ShelflingReminder key={readerSession.user.id} session={readerSession}/>}
-      {readerSession ? <><AuthorAccount key={readerSession.user.id} session={readerSession} authors={authors} openAuthor={(id,name)=>openEmbeddedPage(name, `/mirror/author.html?id=${encodeURIComponent(id)}&source=app`)} /><AuthorNotices session={readerSession} openAuthor={(id,name)=>openEmbeddedPage(name, `/mirror/author.html?id=${encodeURIComponent(id)}&source=app`)} /></> : null}
+      {readerSession ? <><AuthorAccount key={readerSession.user.id} session={readerSession} authors={authors} openAuthor={(id,name)=>openEmbeddedPage(name, `/mirror/author.html?id=${encodeURIComponent(id)}&source=app`)} /></> : null}
       {readerSession ? <ReaderProfile key={readerSession.user.id} session={readerSession} books={books} refreshKey={profileRevision} onReview={setReviewBookId} /> : null}
       <div className="profile-links">
+        <button type="button" onClick={() => openEmbeddedPage("The BLK Shelf", "/mirror/index.html")}><span><strong>Full site</strong><small>Visit The BLK Shelf website</small></span><ChevronRight size={18} /></button>
         <button type="button" onClick={() => openEmbeddedPage("About The BLK Shelf", "/mirror/about.html")}><span><strong>About The BLK Shelf</strong><small>Our mission and founding team</small></span><ChevronRight size={18} /></button>
         <button type="button" onClick={() => openEmbeddedPage("Reader & author help", "/mirror/faq.html")}><span><strong>Reader & author help</strong><small>Questions, submissions, and guidelines</small></span><ChevronRight size={18} /></button>
         <button type="button" onClick={() => openEmbeddedPage("Submit an author profile", "/mirror/submit-author.html")}><span><strong>Submit an author profile</strong><small>Join the shelf as a Black indie author</small></span><ChevronRight size={18} /></button>
@@ -1051,9 +1060,22 @@ export default function BlkShelfApp() {
       case "webpage": {
         if (!item.page) return null;
         const authorId = item.page.url.includes("/mirror/author.html?") ? new URLSearchParams(item.page.url.split("?")[1]).get("id") : null;
-        if (authorId) return <AuthorShelf key={authorId} authorId={authorId} title={item.page.title} image={authors.find(a=>a.id===authorId)?.image} published={embeddedScreen(item.page.title,item.page.url)} session={readerSession} onLogin={()=>openAuth("login")}/>;
+        if (authorId) return <AuthorShelf key={authorId+item.page.url} initialDraft={new URL(item.page.url,PUBLIC_APP_ORIGIN).searchParams.get("draft")==="1"} authorId={authorId} title={item.page.title} image={authors.find(a=>a.id===authorId)?.image} published={embeddedScreen(item.page.title,item.page.url)} session={readerSession} onLogin={()=>openAuth("login")}/>;
         return embeddedScreen(item.page.title,item.page.url);
       }
+    }
+  }
+  function openNotification(notice: InboxNotice) {
+    if (notice.category === "draft" && notice.target) {
+      openEmbeddedPage(notice.target_name || "Author", `/mirror/author.html?id=${encodeURIComponent(notice.target)}&source=app&draft=1`);
+    } else if (notice.category === "release" && notice.target) {
+      const book=books.find(b=>b.id===notice.target);
+      if(book)openBook(book);
+      else openEmbeddedPage("Book Spotlight", `/mirror/book.html?id=${encodeURIComponent(notice.target)}&source=app`);
+    } else if (notice.category === "krew" && notice.target) {
+      openReader(notice.target);
+    } else {
+      setView("profile");
     }
   }
   function backButton() {
@@ -1069,7 +1091,7 @@ export default function BlkShelfApp() {
         <button type="button" className="brand-button" aria-label="Home" onClick={() => setView("home")}><img src={LOGO} alt="" /></button>
         {backButton()}
       </div> : <button type="button" className="brand-button" onClick={() => setView("home")}><img src={LOGO} alt="" /><span><strong>THE BLK SHELF</strong><small>Black stories. Center shelf.</small></span></button>}
-      <div className="app-header-actions"><button type="button" className="website-link app-update-check" onClick={()=>{if(availableRelease)applyNewRelease();else void updateWatcher.current?.checkNow();}} disabled={checkingUpdate} aria-label={availableRelease?"Install app update":"Check for app updates"}>{checkingUpdate?<LoaderCircle size={15} className="spin"/>:<RefreshCw size={15}/>} {checkingUpdate?"Checking…":"Update"}</button><button type="button" className="website-link" onClick={() => openEmbeddedPage("The BLK Shelf", "/mirror/index.html")}>Full site <ChevronRight size={14} /></button></div>
+      <div className="app-header-actions"><button type="button" className="website-link app-update-check" onClick={()=>{if(availableRelease)applyNewRelease();else void updateWatcher.current?.checkNow();}} disabled={checkingUpdate} aria-label={availableRelease?"Install app update":"Check for app updates"}>{checkingUpdate?<LoaderCircle size={15} className="spin"/>:<RefreshCw size={15}/>} {checkingUpdate?"Checking…":"Update"}{availableRelease&&<span className="app-red-dot" aria-hidden="true"/>}</button><NotificationInbox key={readerSession?.user.id || "guest"} session={readerSession} open={notificationOpen} setOpen={setNotificationOpen} onLogin={()=>openAuth("login")} onNotice={openNotification}/></div>
     </header>
     {availableRelease&&<div className="app-update-notice" role="status"><span>New BLK Shelf update available</span><button type="button" onClick={applyNewRelease}>Update now</button></div>}
     <div className="app-content">
