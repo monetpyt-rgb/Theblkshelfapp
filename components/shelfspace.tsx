@@ -308,7 +308,7 @@ export function MySpace({session,catalog,openReader}:{session:ReaderSession;cata
       .catch(e=>{if(active)say(errorText(e));});
     return ()=>{active=false;};
   },[session.user.id,revision]);
-  const url=data && typeof window!=="undefined" ? linkFor(data,window.location.origin) : "";
+  const url=data ? linkFor(data) : "";
   return <section className="ss" aria-label="My Shelf">
     {error ? <p role="alert">{error} <button type="button" className="ss-btn" onClick={()=>retry(v=>v+1)}>Try again</button></p>:
       data===undefined?<p role="status">Opening profile…</p>:
