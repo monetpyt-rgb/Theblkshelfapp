@@ -6,8 +6,8 @@ const resend=Deno.env.get("RESEND_API_KEY");
 const from=Deno.env.get("AUTHOR_LINK_FROM");
 const app="https://theblkshelfapp.vercel.app/?draftNotifications=1";
 const response=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
-async function rpc(name:string,body:Record<string,unknown>={}){
- const r=await fetch(base+"/rest/v1/rpc/blk_draft_worker_"+name,{method:"POST",headers:{apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+async function rpc(name:string,body:Record<string,unknown>={},scope="draft"){
+ const r=await fetch(base+"/rest/v1/rpc/blk_"+scope+"_worker_"+name,{method:"POST",headers:{apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw new Error("Database request failed");
  return await r.json().catch(()=>null);
 }
@@ -43,9 +43,10 @@ async function sendEmail(j:Job){
 async function sendPush(j:Job,keys:{publicKey:string;privateKey:string}){
  if(!j.endpoint||!j.p256dh||!j.auth||!validEndpoint(j.endpoint))return "expired_device";
  // Lock screens can be shared: avoid reader names, author/title or private details.
- const payload=JSON.stringify({title:"The BLK Shelf",body:"A Draft Shelf project you follow has a new update. Tap to view it.",url:"/?draftNotifications=1",tag:"draft-"+j.id});
+ const care=j.kind==="shelfling-care";
+ const payload=JSON.stringify({title:"The BLK Shelf",body:care?"Time to care for your Shelfling! Tap to open My Shelf.":"A Draft Shelf project you follow has a new update. Tap to view it.",url:care?"/?shelflingReminder=1":"/?draftNotifications=1",tag:(care?"shelfling-":"draft-")+j.id,kind:care?"shelfling-care":"draft-update"});
  try {
-  await webpush.sendNotification({endpoint:j.endpoint,keys:{p256dh:j.p256dh,auth:j.auth}},payload,{vapidDetails:{subject:"mailto:info@theblkshelf.com",publicKey:keys.publicKey,privateKey:keys.privateKey},TTL:3600,urgency:"normal",topic:j.id.replace(/-/g,"").slice(0,32),timeout:10000});
+  await webpush.sendNotification({endpoint:j.endpoint,keys:{p256dh:j.p256dh,auth:j.auth}},payload,{vapidDetails:{subject:"mailto:info@theblkshelf.com",publicKey:keys.publicKey,privateKey:keys.privateKey},TTL:care?900:3600,urgency:"normal",topic:j.id.replace(/-/g,"").slice(0,32),timeout:10000});
   return "sent";
  } catch(e) {
   const status=(e as {statusCode?:number}).statusCode;
@@ -67,18 +68,22 @@ Deno.serve(async req=>{
    keys=await rpc("vapid",{p_public:generated.publicKey,p_private:generated.privateKey});
   }
   const ids:string[]=await rpc("claim")||[];
+  // Use the same opt-in push transport; reserve the remaining batch for care.
+  // A migration still being installed must never stop existing draft notices.
+  let reminderIds:string[]=[];
+  if(ids.length<8)try{reminderIds=await rpc("claim",{p_limit:8-ids.length},"shelfling")||[];}catch{}
   const counts={sent:0,skipped:0,retry:0,failed:0,expired_device:0};
   // At most 8 records per run. A stable Resend idempotency key guards against
   // duplicate mail if the provider accepted it before a timeout.
-  for(const id of ids){
+  for(const [id,scope] of [...ids.map(id=>[id,"draft"]),...reminderIds.map(id=>[id,"shelfling"])]){
    let result:keyof typeof counts="retry";
    try{
-    const j:Job|null=await rpc("payload",{p_id:id});
+    const j:Job|null=await rpc("payload",{p_id:id},scope);
     if(!j)result="skipped";
     else if(j.channel==="email")result=await sendEmail(j) as keyof typeof counts;
     else result=await sendPush(j,keys) as keyof typeof counts;
    }catch{result="retry";}
-   await rpc("finish",{p_id:id,p_result:result});
+   await rpc("finish",{p_id:id,p_result:result},scope);
    counts[result]++;
   }
   // Only aggregate status counts are logged/returned.
