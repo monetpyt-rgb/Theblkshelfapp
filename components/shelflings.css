@@ -64,3 +64,16 @@
 @keyframes sl-happy{0%,100%{transform:translateY(0)}30%{transform:translateY(-4%)}60%{transform:translateY(1%)}80%{transform:translateY(-2%)}}
 @keyframes sl-treat{0%{opacity:0;transform:translateY(-35%) scale(.65)}45%{opacity:1;transform:translateY(-8%) scale(1.1)}100%{opacity:1;transform:translateY(0) scale(1)}}
 @media(prefers-reduced-motion:reduce){.sl-food-float,.sl-fed>div:first-child .sl-model{animation:none!important}}
+.sl-reminder,.sl-rest-day{border:1px solid color-mix(in srgb,var(--sl-accent,#ba9e70) 48%,transparent);border-radius:18px;padding:14px;background:#251a14;color:#f6e8ce;display:grid;gap:10px}
+.sl-reminder-banner,.sl-rest-day{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.sl-reminder-banner>svg{flex:none;margin-top:3px;color:#eab975}
+.sl-reminder-banner>div,.sl-rest-day>div{flex:1;min-width:175px}
+.sl-reminder p,.sl-rest-day p{margin:4px 0;font-size:.9rem;line-height:1.5;color:#d6c5af}
+.sl-reminder-toggle{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;text-align:left;min-height:44px;font:inherit;border:0;background:transparent;color:inherit;cursor:pointer}
+.sl-reminder-toggle span{display:flex;align-items:center;gap:8px}
+.sl-reminder-options{display:grid;gap:10px;font-size:.9rem}
+.sl-reminder-options label{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sl-reminder-options input{background:#31251c;color:#f6e8ce;border:1px solid #a78d6b;border-radius:10px;min-height:44px;padding:8px;color-scheme:dark}
+.sl-reminder-options small{color:#d6c5af}
+.sl-rest-day h4{margin:0;font-size:1rem}
+.sl-rest-day button{flex:none;min-height:44px}

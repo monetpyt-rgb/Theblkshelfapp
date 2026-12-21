@@ -3,7 +3,7 @@ import { useEffect,useState,type CSSProperties,type FormEvent } from "react";
 import type {ReaderSession} from "@/lib/reader-auth";
 import {SUPABASE_URL,SUPABASE_ANON_KEY} from "@/lib/supabase-config";
 import {localDay} from "@/lib/reading-goals";
-import {collections,modelFor,stageFor,stages,goalPercent,optionKey,foodFor,petAppearance,type ShelflingDashboard,type Shelfling} from "@/lib/shelflings";
+import {collections,modelFor,stageFor,stages,goalPercent,optionKey,foodFor,petAppearance,SHELFLING_CARE_CHANGED,type ShelflingDashboard,type Shelfling} from "@/lib/shelflings";
 import "./shelflings.css";
 import {GoalAccordion} from "./goal-accordion";
 
@@ -49,8 +49,8 @@ export function Shelflings({session,authorId="",revision=0}:{session:ReaderSessi
  const pickedCollection=collections.find(c=>c.id===theme)||collections[0];
  const current=data?.pets.filter(p=>activeKeys.has(optionKey(p.goal_kind,p.goal_period))&&!p.completed_at)||[];
  const collection=data?.pets.filter(p=>p.completed_at||!activeKeys.has(optionKey(p.goal_kind,p.goal_period)))||[];
- async function adopt(e:FormEvent){e.preventDefault();if(!chosen||!species||!name.trim()||busy)return;setBusy(true);setErr("");try{const d=await shelfRpc<ShelflingDashboard>(session,"blk_shelfling_adopt",{p_author:authorId,p_day:day,p_kind:chosen.kind,p_period:chosen.period,p_species:species,p_name:name.trim()});setData(d);setOpen(false);setName("");setSpecies("");setGoal("");setNotice("Welcome to your shelf! Complete your daily goal to wake and care for your companion.");}catch(e){setErr(e instanceof Error?e.message:"Could not adopt your Shelfling.");}finally{setBusy(false);}}
- async function checkIn(){if(busy||!data?.care||data.care.day!==day||data.care.complete)return;setBusy(true);setErr("");try{const d=await shelfRpc<ShelflingDashboard>(session,"blk_reader_reading_checkin",{p_day:day});setData(d);setNotice("Reading check-in saved. Your daily care is recorded.");}catch(e){setErr(e instanceof Error?e.message:"Could not save your reading check-in.");}finally{setBusy(false);}}
+ async function adopt(e:FormEvent){e.preventDefault();if(!chosen||!species||!name.trim()||busy)return;setBusy(true);setErr("");try{const d=await shelfRpc<ShelflingDashboard>(session,"blk_shelfling_adopt",{p_author:authorId,p_day:day,p_kind:chosen.kind,p_period:chosen.period,p_species:species,p_name:name.trim()});setData(d);setOpen(false);setName("");setSpecies("");setGoal("");setNotice("Welcome to your shelf! Complete your daily goal to wake and care for your companion.");window.dispatchEvent(new Event(SHELFLING_CARE_CHANGED));}catch(e){setErr(e instanceof Error?e.message:"Could not adopt your Shelfling.");}finally{setBusy(false);}}
+ async function checkIn(){if(busy||!data?.care||data.care.day!==day||data.care.complete)return;setBusy(true);setErr("");try{const d=await shelfRpc<ShelflingDashboard>(session,"blk_reader_reading_checkin",{p_day:day});setData(d);setNotice("Reading check-in saved. Your daily care is recorded.");window.dispatchEvent(new Event(SHELFLING_CARE_CHANGED));}catch(e){setErr(e instanceof Error?e.message:"Could not save your reading check-in.");}finally{setBusy(false);}}
  const care=data?.care?.day===day?data.care:undefined;
  const alreadyCared=!!care&&!!data?.pets.some(p=>p.fed_today);
  return <section className="sl-section" aria-label={authorId?"Author Shelflings":"Reader Shelflings"}>
@@ -58,7 +58,7 @@ export function Shelflings({session,authorId="",revision=0}:{session:ReaderSessi
  <GoalAccordion label={authorId?"Author Shelflings":"Reader Shelflings"} heading={<h3>My Shelflings</h3>} showLabel="View" hideLabel="Hide"
  summary={data?<><span>{data.pets.length?current.length+" growing · "+collection.length+" in collection":available.length?"No Shelflings yet · "+available.length+" "+(available.length===1?"goal":"goals")+" ready":"No Shelflings yet"}</span>{alreadyCared&&<span>Daily care earned today</span>}</>:err?"Shelflings unavailable. View to retry.":"Loading Shelflings…"}>
  <header className="sl-header"><p>{authorId?"Choose a companion for a draft or annual goal. Complete your daily word target to care for them.":"Choose a companion for a monthly or annual book goal. Check in daily to care for them."}</p>{available.length>0&&<button className="sl-button sl-primary" type="button" onClick={()=>{setOpen(!open);setGoal(optionKey(available[0].kind,available[0].period));setNotice("");}}>{open?"Close":"Choose a Shelfling"}</button>}</header>
- {authorId&&care&&<div className="sl-daily-care"><div><h4>Daily writing care</h4><p>{care.complete?"Daily word goal reached! Daily care is recorded.":alreadyCared?"Daily care already earned today.":care.target>0?Math.min(care.value,care.target).toLocaleString()+" / "+care.target.toLocaleString()+" words toward today's meal.":"Set a daily word goal in Writing goals to feed your companions."}</p></div></div>}
+ {authorId&&care&&<div className="sl-daily-care"><div><h4>Daily writing care</h4><p>{care.complete?"Daily word goal reached! Daily care is recorded.":care.rest_day?"Rest day — relax. Your companion is safe and reminders are paused.":alreadyCared?"Daily care already earned today.":care.target>0?Math.min(care.value,care.target).toLocaleString()+" / "+care.target.toLocaleString()+" words toward today's meal.":"Set a daily word goal in Writing goals to feed your companions."}</p></div></div>}
  {err&&<p role="alert">{err} <button className="sl-button" type="button" onClick={()=>setRetry(v=>v+1)}>Retry</button></p>}
  {notice&&<p role="status">{notice}</p>}
  {!data&&!err&&<p role="status">Loading Shelflings…</p>}
