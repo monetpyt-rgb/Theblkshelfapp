@@ -7,7 +7,7 @@ export const collections = [
 ] as const;
 export type GoalOption={kind:string;period:string;label:string;current_value:number;target:number};
 export type Shelfling={goal_kind:string;goal_period:string;species:string;name:string;goal_label:string;progress:number;created_at:string;completed_at:string|null;awakened_at?:string|null;last_fed_on?:string|null;fed_today?:boolean;feed_count?:number;legacy_goal?:boolean};
-export type DailyCare={day:string;complete:boolean;target:number;value:number};
+export type DailyCare={day:string;complete:boolean;target:number;value:number;rest_day?:boolean};
 export type ShelflingDashboard={options:GoalOption[];pets:Shelfling[];care?:DailyCare};
 export type ShelflingFood={label:string;emoji:string;action:string};
 const plantFood={label:"Leafy greens",emoji:"🥬",action:"Fed"};
@@ -42,3 +42,5 @@ export function validWords(value:string,allowBlank=false):number {
  const n=Number(value);if(!Number.isSafeInteger(n)||n<0||n>1000000)throw new Error("Enter between 0 and 1,000,000 words.");
  return n;
 }
+
+export const SHELFLING_CARE_CHANGED="blk-shelfling-care-changed";
