@@ -95,8 +95,11 @@ export function safeSettings(input: unknown): Settings {
   const x = record(input);
   return { handle:safeHandle(x.handle), visibility:choice(x.visibility,["private","link","public"] as const), card:safeCard(x.card) };
 }
-export function linkFor(owner: Owner, origin: string) {
-  if (owner.visibility === "public") return origin+"/?reader="+encodeURIComponent(owner.handle);
-  if (owner.visibility === "link" && owner.token && tokenPattern.test(owner.token)) return origin+"/#space="+owner.token;
+// Shared app URLs must always point at the public production app. They
+// must never inherit a staging, preview, or embedded page's origin.
+export const PUBLIC_APP_ORIGIN = "https://theblkshelfapp.vercel.app";
+export function linkFor(owner: Owner, _unusedOrigin?: string) {
+  if (owner.visibility === "public") return PUBLIC_APP_ORIGIN+"/?reader="+encodeURIComponent(owner.handle);
+  if (owner.visibility === "link" && owner.token && tokenPattern.test(owner.token)) return PUBLIC_APP_ORIGIN+"/#space="+owner.token;
   return "";
 }
