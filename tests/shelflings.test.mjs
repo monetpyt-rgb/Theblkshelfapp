@@ -24,7 +24,7 @@ test('18 companions and 90 stages, exactly two garage choices, milestone floors 
 test('writing and Shelfling database RPCs isolate authors, deduplicate corrections and preserve evolution',async()=>{
  const db=new PGlite();const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222',w='33333333-3333-4333-8333-333333333333',w2='44444444-4444-4444-8444-444444444444';
  try {
- await db.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);insert into auth.users values ('${a}'),('${b}');
+ await db.exec(`set timezone='UTC';create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key);insert into auth.users values ('${a}'),('${b}');
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to authenticated,anon;
  create table public.authors("AUTHOR_ID" text, "APPROVAL" text);insert into public.authors values ('a','approved'),('a2','approved'),('b','approved');
  create table public.blk_author_accounts(user_id uuid,author_id text);insert into public.blk_author_accounts values('${a}','a'),('${a}','a2'),('${b}','b');
@@ -122,6 +122,58 @@ test('writing and Shelfling database RPCs isolate authors, deduplicate correctio
  await assert.rejects(call('blk_author_log_words','a',w,day,10),/Approved author/i);
  await assert.rejects(db.query('select * from public.blk_shelf_shelflings'),/permission denied/i);
  await assert.rejects(db.query('select * from public.blk_author_writing_log'),/permission denied/i);
+ // Rest days and reminder queue use the same authenticated ownership and care records.
+ await db.exec('reset role');
+ await db.exec("create table public.blk_draft_push_devices(id uuid primary key,user_id uuid not null,endpoint text,p256dh text,auth_key text)");
+ const restMigration=readFileSync(new URL('../supabase/shelfling-rest-reminders.sql',import.meta.url),'utf8');
+ await db.exec(restMigration);await db.exec(restMigration);
+ await login(b);
+ let reminder=await call('blk_shelfling_reminder_status',day);
+ assert.deepEqual([reminder.owned,reminder.due,reminder.enabled],[false,false,false]);
+ await assert.rejects(call('blk_shelfling_set_reminder',true,'UTC','00:00',day),/Adopt a Shelfling first/i);
+ await assert.rejects(call('blk_author_set_rest_day','a2',day,true),/Approved author/i);
+ await login(a);
+ await call('blk_shelfling_adopt','a2',day,'draft-words',w2,'cat','Rest buddy');
+ reminder=await call('blk_shelfling_reminder_status',day);
+ assert.equal(reminder.owned,true);assert.equal(reminder.due,true);
+ const before=await call('blk_author_writing_for','a2',day);
+ assert.equal(await call('blk_author_set_rest_day','a2',day,true),true);
+ const rested=await call('blk_author_writing_for','a2',day);
+ assert.deepEqual({...rested,rest_day:false},before);
+ const restPet=await call('blk_shelfling_dashboard','a2',day);
+ assert.equal(restPet.care.rest_day,true);assert.equal(restPet.care.complete,false);assert.equal(restPet.pets[0].feed_count,0);
+ assert.equal((await call('blk_shelfling_reminder_status',day)).due,false);
+ assert.equal((await call('blk_author_writing_for','a',day)).rest_day,false);
+ await call('blk_shelfling_set_reminder',true,'UTC','00:00',day);
+ await assert.rejects(call('blk_shelfling_set_reminder',true,'Invalid/Zone','00:00',day),/valid reminder time/i);
+ await assert.rejects(db.query('select * from public.blk_author_rest_days'),/permission denied/i);
+ await assert.rejects(db.query('select * from public.blk_shelfling_reminder_preferences'),/permission denied/i);
+ await assert.rejects(call('blk_shelfling_worker_claim',8),/permission denied/i);
+ await db.exec('reset role');
+ const device='55555555-5555-4555-8555-555555555555';
+ await db.query("insert into public.blk_draft_push_devices values($1,$2,'https://fcm.googleapis.com/test','key','auth')",[device,a]);
+ await db.exec('select public.blk_shelfling_enqueue_reminders()');
+ assert.equal((await db.query('select count(*)::int n from public.blk_shelfling_reminder_jobs')).rows[0].n,0);
+ await login(a);await call('blk_author_set_rest_day','a2',day,false);
+ assert.equal((await call('blk_shelfling_reminder_status',day)).due,true);
+ await db.exec('reset role');await db.exec('select public.blk_shelfling_enqueue_reminders();select public.blk_shelfling_enqueue_reminders()');
+ assert.equal((await db.query('select count(*)::int n from public.blk_shelfling_reminder_jobs')).rows[0].n,1);
+ await db.exec('set role service_role');
+ const claimed=(await db.query('select public.blk_shelfling_worker_claim(8) as id')).rows;
+ assert.equal(claimed.length,1);
+ const id=claimed[0].id,payload=await call('blk_shelfling_worker_payload',id);
+ assert.equal(payload.kind,'shelfling-care');assert.equal(payload.channel,'push');
+ await login(a);await call('blk_author_set_rest_day','a2',day,true);
+ await db.exec('reset role');await db.exec('set role service_role');
+ assert.equal(await call('blk_shelfling_worker_payload',id),null);
+ await call('blk_shelfling_worker_finish',id,'skipped');
+ await login(a);await call('blk_author_set_rest_day','a2',day,false);
+ await call('blk_author_log_words','a2',w2,day,2000);
+ assert.equal((await call('blk_shelfling_reminder_status',day)).due,false);
+ await call('blk_shelfling_set_reminder',false,'UTC','00:00',day);
+ assert.equal((await call('blk_shelfling_reminder_status',day)).enabled,false);
+ await db.exec('reset role');await db.exec('select public.blk_shelfling_enqueue_reminders()');
+ assert.equal((await db.query('select count(*)::int n from public.blk_shelfling_reminder_jobs')).rows[0].n,1);
  await login(null);await assert.rejects(call('blk_shelfling_dashboard','',day),/permission denied/i);await assert.rejects(call('blk_reader_reading_checkin',day),/permission denied/i);
  } finally {await db.close();}
 });
@@ -173,4 +225,16 @@ test('goal accordion starts closed, toggles independently, and keeps editor and 
  }
  const app=readFileSync(new URL('../app/page.tsx',import.meta.url),'utf8');
  assert.match(app,/\.some\(activeEditor\)/);assert.match(app,/aria-hidden="true"\]:not\(\.ga-content-grid\)/);
+});
+
+test('notification worker distinguishes private care reminders and existing Draft Shelf alerts',async()=>{
+ const {default:vm}=await import('node:vm');
+ const handlers={},notices=[],opened=[];const worker={location:{origin:'https://theblkshelfapp.vercel.app'},addEventListener:(n,cb)=>handlers[n]=cb,registration:{showNotification:async(t,o)=>notices.push([t,o])},clients:{matchAll:async()=>[],openWindow:async(url)=>opened.push(url)}};
+ vm.runInNewContext(readFileSync(new URL('../public/draft-notifications-sw.js',import.meta.url),'utf8'),{self:worker,URL});
+ for(const kind of ['shelfling-care','draft-update']){
+  let pending;handlers.push({data:{json:()=>({kind,url:'https://example.org/',tag:'test'})},waitUntil:p=>pending=p});await pending;
+  const [,notice]=notices.at(-1);assert.match(notice.body,kind==='shelfling-care'?/Shelfling/:/Draft Shelf/);
+  handlers.notificationclick({notification:{data:notice.data,close(){}},waitUntil:p=>pending=p});await pending;
+ }
+ assert.deepEqual(opened,['https://theblkshelfapp.vercel.app/?shelflingReminder=1','https://theblkshelfapp.vercel.app/?draftNotifications=1']);
 });
