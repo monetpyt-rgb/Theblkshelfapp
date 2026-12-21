@@ -77,3 +77,12 @@
 .sl-reminder-options small{color:#d6c5af}
 .sl-rest-day h4{margin:0;font-size:1rem}
 .sl-rest-day button{flex:none;min-height:44px}
+
+/* Destructive action is clearly labeled and only commits after confirmation. */
+.sl-release-trigger{min-height:44px;color:#e8b4a6;border-color:rgba(232,180,166,.55);margin-top:.35rem;overflow-wrap:anywhere}
+.sl-release-trigger:hover{background:rgba(184,76,69,.15)}
+.sl-release-dialog{border-color:#957664;background:#251a14;color:#f6e8ce;max-height:calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 32px);overflow:auto}
+.sl-release-dialog [data-slot="alert-dialog-description"]{color:#e2d1bb;line-height:1.6}
+.sl-release-dialog [data-slot="alert-dialog-cancel"],.sl-release-confirm{min-height:44px}
+.sl-release-confirm{background:#9c3c37;color:#fff5e9;border-color:#cc7b73;padding-inline:1rem}
+.sl-release-error{color:#ffc0b7;font-size:.88rem}

@@ -174,6 +174,47 @@ test('writing and Shelfling database RPCs isolate authors, deduplicate correctio
  assert.equal((await call('blk_shelfling_reminder_status',day)).enabled,false);
  await db.exec('reset role');await db.exec('select public.blk_shelfling_enqueue_reminders()');
  assert.equal((await db.query('select count(*)::int n from public.blk_shelfling_reminder_jobs')).rows[0].n,1);
+ // Release is installed without touching live data and is scoped to the exact owned adoption.
+ await db.exec('reset role');
+ const releaseMigration=readFileSync(new URL('../supabase/shelfling-release.sql',import.meta.url),'utf8');
+ const countBefore=(await db.query('select count(*)::int n from public.blk_shelf_shelflings')).rows[0].n;
+ await db.exec(releaseMigration);await db.exec(releaseMigration);
+ assert.equal((await db.query('select count(*)::int n from public.blk_shelf_shelflings')).rows[0].n,countBefore);
+ await login(a);
+ const readerBefore=await call('blk_shelfling_dashboard','',day);
+ const releaseReader=readerBefore.pets.find(p=>p.goal_kind==='monthly-books');
+ assert.ok(releaseReader);assert.ok(releaseReader.feed_count>0);
+ const readerOptions=readerBefore.options;
+ const penBefore=await call('blk_author_writing_for','a2',day);
+ const authorBefore=await call('blk_shelfling_dashboard','a2',day);
+ const authorPet=authorBefore.pets.find(p=>p.goal_kind==='draft-words');
+ await login(b);
+ assert.equal(await call('blk_shelfling_release','','monthly-books',month,releaseReader.created_at),false);
+ await assert.rejects(call('blk_shelfling_release','a2',authorPet.goal_kind,authorPet.goal_period,authorPet.created_at),/Approved author/i);
+ let bPet=(await call('blk_shelfling_adopt','',day,'monthly-books',month,'cat','Solo')).pets[0];
+ assert.equal((await call('blk_shelfling_reminder_status',day)).due,true);
+ assert.equal(await call('blk_shelfling_release','','monthly-books',month,bPet.created_at),true);
+ assert.deepEqual(await call('blk_shelfling_reminder_status',day),{owned:false,due:false,enabled:false,timezone:null,time:'19:00'});
+ await login(a);
+ assert.equal(await call('blk_shelfling_release','','monthly-books',month,releaseReader.created_at),true);
+ assert.equal(await call('blk_shelfling_release','','monthly-books',month,releaseReader.created_at),false);
+ const readerAfter=await call('blk_shelfling_dashboard','',day);
+ assert.equal(readerAfter.pets.length,readerBefore.pets.length-1);
+ assert.ok(readerAfter.pets.every(p=>p.goal_kind!=='monthly-books'));
+ assert.deepEqual(readerAfter.options,readerOptions);
+ assert.equal(readerAfter.care.complete,true);
+ // Release a completed/draft companion; other pen names and word totals stay intact.
+ assert.equal(await call('blk_shelfling_release','a2',authorPet.goal_kind,authorPet.goal_period,authorPet.created_at),true);
+ assert.deepEqual(await call('blk_author_writing_for','a2',day),penBefore);
+ assert.equal((await call('blk_shelfling_dashboard','a2',day)).pets.length,authorBefore.pets.length-1);
+ assert.ok((await call('blk_shelfling_dashboard','a',day)).pets.length>0);
+ let replacement=(await call('blk_shelfling_adopt','',day,'monthly-books',month,'zebra','New friend')).pets.find(p=>p.goal_kind==='monthly-books');
+ assert.notEqual(replacement.created_at,releaseReader.created_at);
+ assert.equal(await call('blk_shelfling_release','','monthly-books',month,releaseReader.created_at),false);
+ assert.equal((await call('blk_shelfling_dashboard','',day)).pets.find(p=>p.goal_kind==='monthly-books').name,'New friend');
+ await db.exec('reset role');
+ assert.equal((await db.query("select count(*)::int n from public.blk_shelfling_feed_days where user_id=$1 and author_id='' and goal_kind='monthly-books' and goal_period=$2",[a,month])).rows[0].n,1); // replacement's current-day meal only
+ await login(null);await assert.rejects(call('blk_shelfling_release','','monthly-books',month,replacement.created_at),/permission denied/i);
  await login(null);await assert.rejects(call('blk_shelfling_dashboard','',day),/permission denied/i);await assert.rejects(call('blk_reader_reading_checkin',day),/permission denied/i);
  } finally {await db.close();}
 });
@@ -237,4 +278,15 @@ test('notification worker distinguishes private care reminders and existing Draf
   handlers.notificationclick({notification:{data:notice.data,close(){}},waitUntil:p=>pending=p});await pending;
  }
  assert.deepEqual(opened,['https://theblkshelfapp.vercel.app/?shelflingReminder=1','https://theblkshelfapp.vercel.app/?draftNotifications=1']);
+});
+
+test('notifications respect safe areas in both Sonner layouts; release requires explicit confirmation',()=>{
+ const toaster=readFileSync(new URL('../components/ui/sonner.tsx',import.meta.url),'utf8');
+ assert.match(toaster,/top: "calc\(env\(safe-area-inset-top, 0px\) \+ 5rem\)"/);
+ assert.match(toaster,/offset=\{safeOffset\}/);assert.match(toaster,/mobileOffset=\{safeOffset\}/);
+ assert.match(toaster,/closeButton/);assert.match(toaster,/duration=\{5000\}/);
+ const source=readFileSync(new URL('../components/shelflings.tsx',import.meta.url),'utf8');
+ assert.match(source,/AlertDialogTrigger asChild/);assert.match(source,/Release Shelfling/);assert.match(source,/Keep Shelfling/);assert.match(source,/Release permanently/);
+ assert.match(source,/p_created_at:pet.created_at/);assert.match(source,/onClick=\{release\}/);
+ assert.equal((source.match(/onRelease=\{releasePet\}/g)||[]).length,2);
 });

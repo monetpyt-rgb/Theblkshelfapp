@@ -1,11 +1,12 @@
 "use client";
-import { useEffect,useState,type CSSProperties,type FormEvent } from "react";
+import { useEffect,useState,useRef,type CSSProperties,type FormEvent } from "react";
 import type {ReaderSession} from "@/lib/reader-auth";
 import {SUPABASE_URL,SUPABASE_ANON_KEY} from "@/lib/supabase-config";
 import {localDay} from "@/lib/reading-goals";
 import {collections,modelFor,stageFor,stages,goalPercent,optionKey,foodFor,petAppearance,SHELFLING_CARE_CHANGED,type ShelflingDashboard,type Shelfling} from "@/lib/shelflings";
 import "./shelflings.css";
 import {GoalAccordion} from "./goal-accordion";
+import {AlertDialog,AlertDialogTrigger,AlertDialogContent,AlertDialogTitle,AlertDialogDescription,AlertDialogCancel,AlertDialogFooter} from "@/components/ui/alert-dialog";
 
 export async function shelfRpc<T>(session:ReaderSession,name:string,body:Record<string,unknown>):Promise<T>{
  const res=await fetch(SUPABASE_URL+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:SUPABASE_ANON_KEY,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -25,7 +26,27 @@ function FoodIcon({species}:{species:string}){
  const food=foodFor(species);
  return food.emoji?<span className="sl-food-emoji" aria-hidden="true">{food.emoji}</span>:<span className="sl-oil-can" aria-hidden="true"><i/></span>;
 }
-function PetCard({pet,active}:{pet:Shelfling;active:boolean}){
+function ReleaseButton({pet,disabled,onRelease}:{pet:Shelfling;disabled:boolean;onRelease:(pet:Shelfling)=>Promise<void>}){
+ const [confirm,setConfirm]=useState(false),[releasing,setReleasing]=useState(false),[error,setError]=useState("");
+ const lock=useRef(false);
+ async function release(){
+  if(lock.current||disabled)return;
+  lock.current=true;setReleasing(true);setError("");
+  try{await onRelease(pet);setConfirm(false);}
+  catch(e){setError(e instanceof Error?e.message:"Could not release your Shelfling. Try again.");}
+  finally{lock.current=false;setReleasing(false);}
+ }
+ return <AlertDialog open={confirm} onOpenChange={v=>{if(!lock.current){setConfirm(v);setError("");}}}>
+  <AlertDialogTrigger asChild><button type="button" className="sl-button sl-release-trigger" disabled={disabled} aria-label={"Release "+pet.name}>Release Shelfling</button></AlertDialogTrigger>
+  <AlertDialogContent className="sl-release-dialog">
+   <AlertDialogTitle>Release {pet.name}?</AlertDialogTitle>
+   <AlertDialogDescription>This permanently removes this Shelfling and its feeding history. Your reading and writing goals, word counts, finished books and other companions stay exactly as they are. You can adopt another Shelfling for an eligible goal later.</AlertDialogDescription>
+   {error&&<p role="alert" className="sl-release-error">{error}</p>}
+   <AlertDialogFooter><AlertDialogCancel disabled={releasing}>Keep Shelfling</AlertDialogCancel><button type="button" className="sl-button sl-release-confirm" disabled={releasing||disabled} onClick={release}>{releasing?"Releasing…":"Release permanently"}</button></AlertDialogFooter>
+  </AlertDialogContent>
+ </AlertDialog>;
+}
+function PetCard({pet,active,busy,onRelease}:{pet:Shelfling;active:boolean;busy:boolean;onRelease:(pet:Shelfling)=>Promise<void>}){
  const {stage,awake,garage,modelStage,mini}=petAppearance(pet),food=foodFor(pet.species);
  const state=!awake?(garage?"Parked":pet.species==="plant"?"Dormant":"Sleeping"):stage===0?(garage?"Ready to roll":pet.species==="plant"?"Awake sprout":"Awake baby"):stages[stage];
  const meal=pet.fed_today?food.action+" today!":awake?"Ready for daily care":garage?"Waiting for first oil":pet.species==="plant"?"Waiting for first watering":"Waiting for first meal";
@@ -36,6 +57,7 @@ function PetCard({pet,active}:{pet:Shelfling;active:boolean}){
   {pet.feed_count!==undefined&&pet.feed_count>0&&<small>{pet.feed_count} {pet.feed_count===1?"day":"days"} cared for</small>}
   <progress aria-label={pet.name+" evolution"} value={pet.progress} max={100}/><span>{pet.progress}% evolved{pet.completed_at?" · Goal complete!":!active?" · Saved in collection":""}</span>
   {pet.legacy_goal&&<small>Previous goal companion · daily care still available</small>}
+  <ReleaseButton pet={pet} disabled={busy} onRelease={onRelease}/>
   </div></article>;
 }
 export function Shelflings({session,authorId="",revision=0}:{session:ReaderSession;authorId?:string;revision?:number|string;mode?:"writing"}){
@@ -51,6 +73,16 @@ export function Shelflings({session,authorId="",revision=0}:{session:ReaderSessi
  const collection=data?.pets.filter(p=>p.completed_at||!activeKeys.has(optionKey(p.goal_kind,p.goal_period)))||[];
  async function adopt(e:FormEvent){e.preventDefault();if(!chosen||!species||!name.trim()||busy)return;setBusy(true);setErr("");try{const d=await shelfRpc<ShelflingDashboard>(session,"blk_shelfling_adopt",{p_author:authorId,p_day:day,p_kind:chosen.kind,p_period:chosen.period,p_species:species,p_name:name.trim()});setData(d);setOpen(false);setName("");setSpecies("");setGoal("");setNotice("Welcome to your shelf! Complete your daily goal to wake and care for your companion.");window.dispatchEvent(new Event(SHELFLING_CARE_CHANGED));}catch(e){setErr(e instanceof Error?e.message:"Could not adopt your Shelfling.");}finally{setBusy(false);}}
  async function checkIn(){if(busy||!data?.care||data.care.day!==day||data.care.complete)return;setBusy(true);setErr("");try{const d=await shelfRpc<ShelflingDashboard>(session,"blk_reader_reading_checkin",{p_day:day});setData(d);setNotice("Reading check-in saved. Your daily care is recorded.");window.dispatchEvent(new Event(SHELFLING_CARE_CHANGED));}catch(e){setErr(e instanceof Error?e.message:"Could not save your reading check-in.");}finally{setBusy(false);}}
+ async function releasePet(pet:Shelfling){
+  if(busy)throw new Error("Please wait for the current change to finish.");
+  setBusy(true);setErr("");setNotice("");
+  try{
+   const removed=await shelfRpc<boolean>(session,"blk_shelfling_release",{p_author:authorId,p_kind:pet.goal_kind,p_period:pet.goal_period,p_created_at:pet.created_at});
+   setData(v=>v?{...v,pets:v.pets.filter(p=>!(p.goal_kind===pet.goal_kind&&p.goal_period===pet.goal_period&&p.created_at===pet.created_at))}:v);
+   setRetry(v=>v+1);window.dispatchEvent(new Event(SHELFLING_CARE_CHANGED));
+   setNotice(removed?pet.name+" has been released. Your goals are unchanged.":"This Shelfling is no longer on your shelf. Your goals are unchanged.");
+  }finally{setBusy(false);}
+ }
  const care=data?.care?.day===day?data.care:undefined;
  const alreadyCared=!!care&&!!data?.pets.some(p=>p.fed_today);
  return <section className="sl-section" aria-label={authorId?"Author Shelflings":"Reader Shelflings"}>
@@ -64,7 +96,7 @@ export function Shelflings({session,authorId="",revision=0}:{session:ReaderSessi
  {!data&&!err&&<p role="status">Loading Shelflings…</p>}
  {data&&!data.options.length&&!data.pets.length&&<p>Set a {authorId?"draft, annual word, manuscript or publishing":"monthly or annual book"} goal to adopt your first Shelfling.</p>}
  {open&&available.length>0&&<form className="sl-adoption" onSubmit={adopt}><label>Grow with this goal<select value={chosen?goal:""} required onChange={e=>setGoal(e.target.value)}><option value="" disabled>Choose a goal</option>{available.map(o=><option key={optionKey(o.kind,o.period)} value={optionKey(o.kind,o.period)}>{o.label} ({o.current_value.toLocaleString()} / {o.target.toLocaleString()})</option>)}</select></label><div className="sl-theme-tabs" aria-label="Collections">{collections.map(c=><button key={c.id} type="button" className="sl-button" aria-pressed={theme===c.id} onClick={()=>{setTheme(c.id);setSpecies("");}}>{c.name}</button>)}</div><div className="sl-pick-grid">{pickedCollection.models.map(([id,label])=><button key={id} type="button" className="sl-choice" aria-pressed={species===id} onClick={()=>setSpecies(id)}><Model species={id} stage={0}/><span>{label}</span></button>)}</div><label>Name your Shelfling<input required maxLength={40} value={name} onChange={e=>setName(e.target.value)} placeholder="A little name for your companion"/></label><button className="sl-button sl-primary" type="submit" disabled={busy||!chosen||!species||!name.trim()}>{busy?"Adopting…":"Adopt Shelfling"}</button></form>}
- {current.length>0&&<div className="sl-pet-grid">{current.map(p=><PetCard key={optionKey(p.goal_kind,p.goal_period)} pet={p} active/>)}</div>}
- {collection.length>0&&<details className="sl-collection" open={!current.length}><summary>My collection ({collection.length})</summary><div className="sl-pet-grid">{collection.map(p=><PetCard key={optionKey(p.goal_kind,p.goal_period)} pet={p} active={false}/>)}</div></details>}
+ {current.length>0&&<div className="sl-pet-grid">{current.map(p=><PetCard key={optionKey(p.goal_kind,p.goal_period)+"|"+p.created_at} pet={p} active busy={busy} onRelease={releasePet}/>)}</div>}
+ {collection.length>0&&<details className="sl-collection" open={!current.length}><summary>My collection ({collection.length})</summary><div className="sl-pet-grid">{collection.map(p=><PetCard key={optionKey(p.goal_kind,p.goal_period)+"|"+p.created_at} pet={p} active={false} busy={busy} onRelease={releasePet}/>)}</div></details>}
  <small>Daily care wakes your companion and keeps them happy. Evolution is earned only through your {authorId?"draft and annual":"book"} goals at 25%, 50%, 75% and 100%. Missing a day never takes away progress. Your Shelflings and care history stay private.</small></GoalAccordion></section>;
 }
