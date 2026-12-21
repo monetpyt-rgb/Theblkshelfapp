@@ -3,13 +3,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {localModule} from './module-loader.mjs';
-const {collections,stageFor,goalPercent,validWords,modelFor}=await import(localModule('lib/shelflings.ts'));
+const {collections,stageFor,goalPercent,validWords,modelFor,foodFor,petAppearance}=await import(localModule('lib/shelflings.ts'));
 test('18 companions and 90 stages, exactly two garage choices, milestone floors and validated word entries',()=>{
  assert.equal(collections.flatMap(c=>c.models).length,18);
  assert.deepEqual(collections.find(c=>c.id==='garage').models.map(m=>m[0]),['bike','car']);
  for(const c of collections){assert.ok(existsSync(new URL('../public/shelfling-'+c.id+'.webp',import.meta.url)));for(const m of c.models)assert.equal(modelFor(m[0]).id,c.id);}
  assert.deepEqual([0,24,25,49,50,74,75,99,100].map(stageFor),[0,0,1,1,2,2,3,3,4]);
  assert.equal(goalPercent(999,1000),99);assert.equal(goalPercent(1200,1000),100);assert.equal(goalPercent(100,0),0);
+ const all=collections.flatMap(c=>c.models.map(m=>m[0]));
+ for(const id of all)assert.ok(foodFor(id).label);
+ assert.equal(foodFor('plant').label,'Water');assert.equal(foodFor('bike').label,'Oil can');assert.equal(foodFor('car').label,'Oil can');
+ for(const id of ['elephant','zebra','bunny','unicorn'])assert.ok(['Leafy greens','Fresh grass','Carrot','Apple'].includes(foodFor(id).label));
+ for(const id of ['panther','leopard','dragon','griffin'])assert.equal(foodFor(id).label,'Meat');
+ assert.deepEqual(petAppearance({species:'cat',progress:0,awakened_at:null}),{stage:0,awake:false,garage:false,modelStage:0,mini:false});
+ assert.deepEqual(petAppearance({species:'cat',progress:0,awakened_at:'now'}),{stage:0,awake:true,garage:false,modelStage:1,mini:true});
+ assert.equal(petAppearance({species:'bike',progress:0,awakened_at:'now'}).modelStage,0);
+ assert.equal(petAppearance({species:'cat',progress:25,awakened_at:'now'}).stage,1);
  assert.equal(validWords('1000'),1000);assert.equal(validWords('',true),0);for(const s of ['','1.5','-3','1000001'])assert.throws(()=>validWords(s));
 });
 test('writing and Shelfling database RPCs isolate authors, deduplicate corrections and preserve evolution',async()=>{
@@ -61,12 +70,59 @@ test('writing and Shelfling database RPCs isolate authors, deduplicate correctio
  let reader=await call('blk_shelfling_adopt','',day,'monthly-books',month,'bike','Blue');assert.equal(reader.pets[0].progress,25);
  await assert.rejects(call('blk_shelfling_adopt','',day,'yearly-books',year,'truck','No'),/check constraint/i);
  await assert.rejects(call('blk_shelfling_adopt','',day,'yearly-books','1900','car','No'),/set a goal/i);
- await login(b);assert.equal((await call('blk_shelfling_dashboard','',day)).pets.length,0);
+ // Daily care migration: previously earned stages and retired daily pets remain intact.
+ await db.exec('reset role');
+ const careMigration=readFileSync(new URL('../supabase/shelflings-daily-care.sql',import.meta.url),'utf8');
+ await db.exec(careMigration);await db.exec(careMigration);
+ await login(a);
+ reader=await call('blk_shelfling_dashboard','',day);
+ assert.equal(reader.pets[0].progress,25);assert.ok(reader.pets[0].awakened_at);assert.equal(reader.pets[0].feed_count,0);
+ assert.equal(reader.care.complete,false);assert.ok(reader.options.every(o=>['monthly-books','yearly-books'].includes(o.kind)));
+ reader=await call('blk_shelfling_adopt','',day,'yearly-books',year,'plant','Leaf');
+ const findPet=(d,kind)=>d.pets.find(p=>p.goal_kind===kind);
+ assert.equal(findPet(reader,'yearly-books').awakened_at,null);
+ assert.equal(findPet(reader,'yearly-books').progress,25);
+ // Idempotent migration also must not wake a newly adopted pet.
+ await db.exec('reset role');await db.exec(careMigration);await login(a);
+ assert.equal(findPet(await call('blk_shelfling_dashboard','',day),'yearly-books').awakened_at,null);
+ reader=await call('blk_reader_reading_checkin',day);
+ assert.equal(reader.care.complete,true);
+ for(const p of reader.pets){assert.ok(p.awakened_at);assert.equal(p.fed_today,true);assert.equal(p.feed_count,1);assert.equal(p.progress,25);assert.equal(p.last_fed_on,day);}
+ reader=await call('blk_reader_reading_checkin',day);assert.equal(reader.pets[0].feed_count,1);
+ const tomorrow=(await db.query('select (current_date+1)::text d')).rows[0].d;
+ reader=await call('blk_shelfling_dashboard','',tomorrow);
+ assert.equal(reader.care.complete,false);assert.equal(reader.pets[0].fed_today,false);assert.equal(reader.pets[0].feed_count,1);
+ reader=await call('blk_reader_reading_checkin',tomorrow);assert.equal(reader.pets[0].feed_count,2);assert.equal(reader.pets[0].progress,25);
+ // Reader's book completion (not feeding) evolves the pet.
+ await db.exec('reset role');await db.exec(`insert into public.blk_shelf_reader_shelves values ('${a}','b2','Finished','${day}'),('${a}','b3','Finished','${day}')`);await login(a);
+ reader=await call('blk_shelfling_dashboard','',day);assert.equal(findPet(reader,'monthly-books').progress,75);assert.equal(findPet(reader,'yearly-books').progress,75);
+ assert.equal(findPet(reader,'monthly-books').feed_count,2);
+ await db.exec('reset role');await db.exec(`insert into public.blk_shelf_reader_shelves values ('${a}','b4','Finished','${day}')`);await login(a);
+ reader=await call('blk_shelfling_dashboard','',day);assert.equal(findPet(reader,'yearly-books').progress,100);assert.ok(findPet(reader,'yearly-books').completed_at);
+ await assert.rejects(call('blk_reader_reading_checkin','1900-01-01'),/current date/i);
+ // Daily word target grants care, but only long-term goals evolve the pets.
+ pet=await call('blk_shelfling_dashboard','a',day);assert.equal(pet.care.complete,false);
+ assert.equal(findPet(pet,'daily-words').progress,100);assert.ok(findPet(pet,'daily-words').legacy_goal);
+ assert.ok(!pet.options.some(o=>o.kind==='daily-words'));
+ await assert.rejects(call('blk_shelfling_adopt','a',day,'daily-words',day,'cat','No'),/long-term writing goal/i);
+ pet=await call('blk_shelfling_adopt','a',day,'annual-words',year,'dragon','Ember');
+ assert.equal(findPet(pet,'annual-words').awakened_at,null);assert.equal(findPet(pet,'annual-words').progress,44);
+ await call('blk_author_log_words','a',w,day,4000);
+ // Trigger records the meal immediately, even if the pet section is never opened.
+ await db.exec('reset role');assert.equal((await db.query(`select count(*)::int n from public.blk_shelfling_feed_days where user_id='${a}' and author_id='a'`)).rows[0].n,3);await login(a);
+ pet=await call('blk_shelfling_dashboard','a',day);assert.equal(pet.care.complete,true);assert.equal(findPet(pet,'annual-words').progress,84);assert.ok(findPet(pet,'annual-words').awakened_at);assert.equal(findPet(pet,'annual-words').feed_count,1);
+ await call('blk_author_log_words','a',w,day,4000);await call('blk_author_log_words','a',w,day,2000);
+ pet=await call('blk_shelfling_dashboard','a',day);assert.equal(findPet(pet,'annual-words').feed_count,1);assert.equal(findPet(pet,'annual-words').fed_today,true);assert.equal(findPet(pet,'annual-words').progress,84);
+ const secondPen=await call('blk_shelfling_dashboard','a2',day);assert.equal(secondPen.care.complete,false);assert.equal(secondPen.pets.length,0);
+ await assert.rejects(db.query('select * from public.blk_shelfling_feed_days'),/permission denied/i);
+ await assert.rejects(db.query('select * from public.blk_reader_reading_checkins'),/permission denied/i);
+ await assert.rejects(call('blk_shelfling_award_care','a',day),/permission denied/i);
+ await login(b);assert.equal((await call('blk_shelfling_dashboard','',day)).pets.length,0);assert.equal((await call('blk_shelfling_dashboard','',day)).care.complete,false);
  await assert.rejects(call('blk_shelfling_dashboard','a',day),/Approved author/i);
  await assert.rejects(call('blk_author_log_words','a',w,day,10),/Approved author/i);
  await assert.rejects(db.query('select * from public.blk_shelf_shelflings'),/permission denied/i);
  await assert.rejects(db.query('select * from public.blk_author_writing_log'),/permission denied/i);
- await login(null);await assert.rejects(call('blk_shelfling_dashboard','',day),/permission denied/i);
+ await login(null);await assert.rejects(call('blk_shelfling_dashboard','',day),/permission denied/i);await assert.rejects(call('blk_reader_reading_checkin',day),/permission denied/i);
  } finally {await db.close();}
 });
 
