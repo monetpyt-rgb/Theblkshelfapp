@@ -6,14 +6,25 @@ import { stripTypeScriptTypes } from "node:module";
 const read = name => readFileSync(new URL("../"+name,import.meta.url),"utf8");
 const moduleUrl = source => "data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(source)).toString("base64");
 const lib = moduleUrl(read("lib/shelfspace.ts"));
-const {safeSettings,blank,linkFor,music,palettes,patterns}=await import(lib);
+const {safeSettings,blank,linkFor,music,palettes,patterns,PUBLIC_APP_ORIGIN}=await import(lib);
 const owner={handle:"reader_1",visibility:"private",card:{...blank,name:"Reader",books:["book1","book2"]},revision:0};
 const token="b7b8bc45-8ba2-4540-9cdd-8fc8f9051f10";
 const base="https://test.invalid";
-test("A private page has no URL; link-only uses a fragment, public uses a handle",()=>{
-  assert.equal(linkFor({...owner,token},base),"");
-  assert.equal(linkFor({...owner,visibility:"link",token},base),base+"/#space="+token);
-  assert.equal(linkFor({...owner,visibility:"public",token},base),base+"/?reader=reader_1");
+test("Shared app links always use the production Vercel origin, with privacy preserved",()=>{
+  const production="https://theblkshelfapp.vercel.app";
+  assert.equal(PUBLIC_APP_ORIGIN,production);
+  for(const currentOrigin of [production,"https://test.invalid","https://preview.chatgpt.site","https://chatgpt.com","http://localhost:3000"]){
+    assert.equal(linkFor({...owner,token},currentOrigin),"");
+    assert.equal(linkFor({...owner,visibility:"link",token},currentOrigin),production+"/#space="+token);
+    assert.equal(linkFor({...owner,visibility:"public",token},currentOrigin),production+"/?reader=reader_1");
+  }
+  assert.equal(linkFor({...owner,visibility:"link",token:"invalid"}),"");
+  const source=read("components/shelfspace.tsx");
+  assert.match(source,/const url=data \? linkFor\(data\) : ""/);
+  const page=read("app/page.tsx");
+  for(const name of ["createReaderAccount","requestReaderPasswordReset","resendReaderConfirmation"]){
+    assert.ok(page.split("\n").some(line=>line.includes(name+"(")&&line.includes("PUBLIC_APP_ORIGIN")),name+" uses the production app");
+  }
 });
 test("At most five unique books; no email default, extra account fields or foreign image URLs",()=>{
   const write=card=>safeSettings({...owner,card:{...owner.card,...card}});
