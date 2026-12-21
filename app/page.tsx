@@ -13,7 +13,7 @@ import { externalUrl } from "@/lib/external-links";
 import { BookReviews } from "@/components/book-reviews";
 import { ReaderProfile } from "@/components/reader-profile";
 import { ProfileSearch } from "@/components/shelf-social";
-import { handlePattern } from "@/lib/shelfspace";
+import { handlePattern, PUBLIC_APP_ORIGIN } from "@/lib/shelfspace";
 import { MySpace, SharedSpace } from "@/components/shelfspace";
 import { watchAppUpdates } from "@/lib/app-updates";
 import { readerApi } from "@/lib/reader-api-client";
@@ -753,7 +753,7 @@ export default function BlkShelfApp() {
     setAuthBusy(true);
     try {
       if (authMode === "forgot") {
-        await requestReaderPasswordReset(authEmail, window.location.origin);
+        await requestReaderPasswordReset(authEmail, PUBLIC_APP_ORIGIN);
         startResendCooldown();
         setAuthNotice("If an account exists for that email, a password reset link will be sent. Check your inbox and spam folder.");
       } else if (authMode === "reset") {
@@ -766,7 +766,7 @@ export default function BlkShelfApp() {
         setAuthMode("login");
         setAuthNotice("Password updated. Log in with your new password.");
       } else if (authMode === "signup") {
-        const session = await createReaderAccount(authName, authEmail.trim(), authPassword, window.location.origin);
+        const session = await createReaderAccount(authName, authEmail.trim(), authPassword, PUBLIC_APP_ORIGIN);
         if (!session) {
           setAuthNotice("Check your inbox or spam folder. Open the latest confirmation link to finish signing in.");
           startResendCooldown();
@@ -808,7 +808,7 @@ export default function BlkShelfApp() {
     setAuthError("");
     setAuthNotice("");
     try {
-      await resendReaderConfirmation(authEmail, window.location.origin);
+      await resendReaderConfirmation(authEmail, PUBLIC_APP_ORIGIN);
       startResendCooldown();
       setAuthNotice("Confirmation email requested. Check your inbox and spam folder, then open the latest link to finish signing in.");
       toast.success("Confirmation email requested. Check your inbox and spam folder.");
