@@ -18,6 +18,7 @@ import { MySpace, SharedSpace } from "@/components/shelfspace";
 import { watchAppUpdates } from "@/lib/app-updates";
 import { readerApi } from "@/lib/reader-api-client";
 import { AuthorShelf, AuthorAccount, AuthorNotices } from "@/components/author-shelf";
+import { ShelflingReminder } from "@/components/shelfling-reminder";
 import { disconnectDraftDevice } from "@/lib/draft-notifications";
 import { upcomingAuthorBooks } from "@/lib/author-releases";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase-config";
@@ -506,7 +507,7 @@ export default function BlkShelfApp() {
       visit({view:"space", address:token !== null ? {token} : {handle:handle!.toLowerCase()}});
       return;
     }
-    if (new URLSearchParams(window.location.search).get("draftNotifications") === "1" && !window.history.state?.visit && !/(?:^#|&)(?:access_token|refresh_token|error|error_code|error_description)=/.test(window.location.hash)) { setView("profile"); return; }
+    if ((new URLSearchParams(window.location.search).get("draftNotifications") === "1" || new URLSearchParams(window.location.search).get("shelflingReminder") === "1") && !window.history.state?.visit && !/(?:^#|&)(?:access_token|refresh_token|error|error_code|error_description)=/.test(window.location.hash)) { setView("profile"); return; }
     const bookId = new URLSearchParams(window.location.search).get("bookId");
     if (bookId?.trim() && bookId.trim().length <= 160 && !window.history.state?.visit) {
       openEmbeddedPage("Book Spotlight", `/mirror/book.html?id=${encodeURIComponent(bookId.trim())}&source=app`);
@@ -989,6 +990,7 @@ export default function BlkShelfApp() {
       <div className="reader-account-card">
         {!authReady ? <><div className="account-icon"><LoaderCircle size={23} className="spin" /></div><div className="account-copy"><strong>Checking your account…</strong><p>Getting your shelf ready.</p></div></> : readerSession ? <><div className="account-avatar">{readerDisplayName(readerSession).charAt(0).toUpperCase()}</div><div className="account-copy"><span>Reader account</span><strong>{readerDisplayName(readerSession)}</strong><p>{readerSession.user.email}</p></div><button type="button" className="account-quiet-button" onClick={() => void handleSignOut()}><LogOut size={16} /> Log out</button></> : <><div className="account-icon"><Star size={23} /></div><div className="account-copy"><span>Reader account</span><strong>Save your next favorite</strong><p>Build a shelf that follows you everywhere.</p></div><div className="account-actions"><button type="button" className="primary-button" onClick={() => openAuth("signup")}><UserRound size={16} /> Create account</button><button type="button" className="account-quiet-button" onClick={() => openAuth("login")}><LogIn size={16} /> Log in</button></div></>}
       </div>
+      {readerSession && <ShelflingReminder key={readerSession.user.id} session={readerSession}/>}
       {readerSession ? <><AuthorAccount key={readerSession.user.id} session={readerSession} authors={authors} openAuthor={(id,name)=>openEmbeddedPage(name, `/mirror/author.html?id=${encodeURIComponent(id)}&source=app`)} /><AuthorNotices session={readerSession} openAuthor={(id,name)=>openEmbeddedPage(name, `/mirror/author.html?id=${encodeURIComponent(id)}&source=app`)} /></> : null}
       {readerSession ? <ReaderProfile key={readerSession.user.id} session={readerSession} books={books} refreshKey={profileRevision} onReview={setReviewBookId} /> : null}
       <div className="profile-links">
