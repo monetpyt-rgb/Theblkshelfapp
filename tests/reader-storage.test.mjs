@@ -133,9 +133,52 @@ test("Vercel API validates login and review rules and forwards the reader JWT to
     assert.equal((await routes.reviews.PUT(req("reviews","PUT",{bookId:"book-a",rating:3,review:"Only one sentence."}))).status,400);
     assert.equal((await routes.reviews.PUT(req("reviews","PUT",{bookId:"book-a",rating:3,review:"The pacing was slow. I needed more depth."}))).status,200);
     assert.equal((await routes.reviews.PUT(req("reviews","PUT",{bookId:"book-a",rating:5},null))).status,401);
+    assert.equal((await routes.reviews.PUT(req("reviews","PUT",{bookId:"book-a",rating:5,review:"Plot reveal",containsSpoilers:true}))).status,200);
+    assert.deepEqual(calls.at(-1).payload,{p_book_id:"book-a",p_rating:5,p_review:"Plot reveal",p_contains_spoilers:true});
+    assert.equal((await routes.reviews.PUT(req("reviews","PUT",{bookId:"book-a",rating:5,containsSpoilers:"yes"}))).status,400);
+    const report={reviewId:TWO,reason:"Harassment",details:"Abusive content",reporter:ONE,snapshot:{forged:true}};
+    assert.equal((await routes.reviews.POST(req("reviews","POST",report,null))).status,401);
+    for (const patch of [{reviewId:"bad"},{reason:"Bad review"},{reason:"Other",details:""},{details:"x".repeat(1001)}]) {
+      assert.equal((await routes.reviews.POST(req("reviews","POST",{...report,...patch}))).status,400);
+    }
+    assert.equal((await routes.reviews.POST(req("reviews","POST",report,"two"))).status,200);
+    assert.ok(calls.at(-1).url.pathname.endsWith("/rpc/report_reader_review"));
+    assert.deepEqual(calls.at(-1).payload,{p_review_id:TWO,p_reason:"Harassment",p_details:"Abusive content"});
+    assert.equal(calls.at(-1).headers.get("authorization"),"Bearer two");
     const anonymous=await routes.reviews.GET(req("reviews","GET",null,null));
     assert.equal(anonymous.status,200); assert.match(anonymous.headers.get("cache-control"),/no-store/);
     await routes.shelf.GET(req("shelf","GET",null,"two"));
     const last=calls.at(-1); assert.equal(last.headers.get("authorization"),"Bearer two"); assert.equal(last.url.searchParams.get("user_id"),`eq.${TWO}`);
   } finally { globalThis.fetch=originalFetch; }
+});
+
+test("Spoiler migration preserves old reviews, sets and clears tags, and maintains review ownership", async () => {
+  const db=await database();
+  try {
+    await db.exec("create table public.blk_shelf_spaces(user_id uuid,handle text,visibility text)");
+    await reader(db,ONE);
+    await db.query("select public.blk_shelf_set_review('book-a',5,'A previous review')");
+    await db.exec("reset role");
+    const migration=readFileSync(new URL("../supabase/review-spoilers.sql",import.meta.url),"utf8");
+    await db.exec(migration); await db.exec(migration);
+    await reader(db,ONE);
+    let profile=(await db.query("select public.blk_shelf_get_profile(0) as data")).rows[0].data;
+    assert.equal(profile.reviews[0].containsSpoilers,false);
+    const id=profile.reviews[0].id;
+    await db.query("select public.blk_shelf_set_review_with_spoiler('book-a',5,'The twist is shocking',true)");
+    profile=(await db.query("select public.blk_shelf_get_profile(0) as data")).rows[0].data;
+    assert.equal(profile.reviews[0].id,id); assert.equal(profile.reviews[0].containsSpoilers,true);
+    await reader(db,TWO);
+    const publicReviews=(await db.query("select public.blk_shelf_book_reviews('book-a',0) as data")).rows[0].data;
+    assert.equal(publicReviews.reviews[0].containsSpoilers,true);
+    assert.equal(publicReviews.mine,null); assert.equal(publicReviews.reactions.loveIt,1);
+    await assert.rejects(db.query("update public.blk_shelf_reader_reviews set contains_spoilers=false"),/permission denied/);
+    await reader(db,null,"anon");
+    await assert.rejects(db.query("select public.blk_shelf_set_review_with_spoiler('book-a',5,'hello',false)"),/permission denied/);
+    await reader(db,ONE);
+    await db.query("select public.blk_shelf_set_review_with_spoiler('book-a',5,'Edited',null)");
+    assert.equal((await db.query("select contains_spoilers from public.blk_shelf_reader_reviews")).rows[0].contains_spoilers,true);
+    await db.query("select public.blk_shelf_set_review_with_spoiler('book-a',5,'',true)");
+    assert.equal((await db.query("select contains_spoilers from public.blk_shelf_reader_reviews")).rows[0].contains_spoilers,false);
+  } finally { await db.close(); }
 });
