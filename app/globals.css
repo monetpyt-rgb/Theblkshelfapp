@@ -488,7 +488,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 .app-header-actions .website-link { position:relative; }
 .app-notification-bell { flex-shrink:0; }
 .app-red-dot { position:absolute; width:10px; height:10px; top:5px; right:5px; border-radius:50%; background:#f04444; box-shadow:0 0 0 2px #21160f; pointer-events:none; }
-.notification-drawer[data-slot="sheet-content"] { width:min(100%,30rem); max-width:none; height:100dvh; gap:0; padding:max(16px,calc(var(--safe-top) + 10px)) max(16px,calc(var(--safe-right) + 10px)) max(16px,calc(var(--safe-bottom) + 10px)) max(16px,calc(var(--safe-left) + 10px)); color:#f6efe6; background:#241810; border-color:#68503d; overflow:auto; overscroll-behavior:contain; }
+.notification-drawer[data-slot="sheet-content"] { width:min(100%,30rem); max-width:none; height:100dvh; gap:0; padding:max(16px,calc(env(safe-area-inset-top, 0px) + 10px)) max(16px,calc(env(safe-area-inset-right, 0px) + 10px)) max(16px,calc(env(safe-area-inset-bottom, 0px) + 10px)) max(16px,calc(env(safe-area-inset-left, 0px) + 10px)); color:#f6efe6; background:#241810; border-color:#68503d; overflow:auto; overscroll-behavior:contain; }
 .notification-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding-bottom:16px; border-bottom:1px solid var(--line); flex-shrink:0; }
 .notification-head h2 { font:normal 1.65rem Georgia,serif; color:#f6e8ce; margin:.35rem 0; }
 .notification-head p { color:#c9b6a2; font-size:.85rem; margin:0; }
