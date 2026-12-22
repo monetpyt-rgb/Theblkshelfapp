@@ -1,5 +1,5 @@
 "use client";
-import { useEffect,useState,useRef,type CSSProperties,type FormEvent } from "react";
+import { useEffect,useState,useRef,useCallback,type CSSProperties,type FormEvent } from "react";
 import type {ReaderSession} from "@/lib/reader-auth";
 import {SUPABASE_URL,SUPABASE_ANON_KEY} from "@/lib/supabase-config";
 import {localDay} from "@/lib/reading-goals";
@@ -46,12 +46,80 @@ function ReleaseButton({pet,disabled,onRelease}:{pet:Shelfling;disabled:boolean;
   </AlertDialogContent>
  </AlertDialog>;
 }
-function PetCard({pet,active,busy,onRelease}:{pet:Shelfling;active:boolean;busy:boolean;onRelease:(pet:Shelfling)=>Promise<void>}){
- const {stage,awake,garage,modelStage,mini}=petAppearance(pet),food=foodFor(pet.species);
+type PetAction = "pet" | "play" | "feed" | "evolve";
+type PetReward = {id:number;action:PetAction};
+const petKey=(p:Shelfling)=>optionKey(p.goal_kind,p.goal_period)+"|"+p.created_at;
+const interactionCss = `
+.sl-live-portrait{position:relative;overflow:hidden;border-radius:.6rem;background:#f9eddb;aspect-ratio:1;isolation:isolate}
+.sl-live-portrait .sl-sprite-base{position:absolute;inset:0;transform-origin:center 85%}
+.sl-live-portrait .sl-sprite-base.sl-awake-mini{transform:scale(.73)}
+.sl-sprite-motion{width:100%;height:100%;transform-origin:50% 85%;animation:sl-life-breathe 4s ease-in-out infinite}
+.sl-live-portrait[data-awake=false] .sl-sprite-motion{animation:sl-life-rest 5.5s ease-in-out infinite}
+.sl-live-portrait[data-kind=garage] .sl-sprite-motion{animation:none}
+.sl-live-portrait[data-kind=plant] .sl-sprite-motion{animation:sl-life-sway 5s ease-in-out infinite}
+.sl-live-portrait .sl-sprite-motion[data-action=pet]{animation:sl-life-pet .7s ease-in-out both}
+.sl-live-portrait .sl-sprite-motion[data-action=play]{animation:sl-life-play 1s ease-in-out both}
+.sl-live-portrait[data-kind=winged] .sl-sprite-motion[data-action=play]{animation:sl-life-fly 1.1s ease-in-out both}
+.sl-live-portrait[data-kind=garage] .sl-sprite-motion[data-action=play]{animation:sl-life-roll 1.05s ease-in-out both}
+.sl-live-portrait[data-kind=plant] .sl-sprite-motion[data-action=play]{animation:sl-life-pet .9s ease-in-out both}
+.sl-live-portrait .sl-sprite-motion[data-action=feed]{animation:sl-life-feed 1s ease-in-out both}
+.sl-live-portrait .sl-sprite-motion[data-action=evolve]{animation:sl-life-evolve 1.35s ease-in-out both}
+.sl-pet-touch{position:absolute;inset:0;z-index:3;border:0;background:transparent;border-radius:.6rem;cursor:pointer;touch-action:pan-y;-webkit-tap-highlight-color:transparent}
+.sl-pet-touch:focus-visible{outline:3px solid #80602e;outline-offset:-4px}
+.sl-pet-reaction{position:absolute;z-index:2;inset:0;display:flex;align-items:flex-start;justify-content:center;padding-top:12%;pointer-events:none;font-size:clamp(1.2rem,5vw,2rem);color:#a15b50;text-shadow:0 1px 3px #fff3dd;animation:sl-life-hearts 1.4s ease-out both}
+.sl-pet-reaction[data-action=evolve]{inset:5%;align-items:center;padding:0;color:#d8a13d;border-radius:50%;box-shadow:inset 0 0 25px #fff1b5,0 0 25px #f2cd74}
+.sl-pet-play{min-height:44px;max-width:100%;overflow-wrap:anywhere}
+.sl-pet-feedback{min-height:2.1em;line-height:1.35;font-size:.75rem;color:inherit;opacity:.9}
+@keyframes sl-life-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.018,1.035)}}
+@keyframes sl-life-rest{0%,100%{transform:scale(1)}50%{transform:scale(1.012,1.02)}}
+@keyframes sl-life-sway{0%,100%{transform:rotate(-1deg) scale(1.025)}50%{transform:rotate(1deg) scale(1.025)}}
+@keyframes sl-life-pet{0%,100%{transform:scale(1)}30%{transform:rotate(-3deg) scale(1.04)}70%{transform:rotate(3deg) scale(1.025)}}
+@keyframes sl-life-play{0%,100%{transform:translateY(0)}25%{transform:translateY(-6%) rotate(-3deg)}48%{transform:translateY(1%) scale(1.03,.97)}72%{transform:translateY(-4%) rotate(3deg)}}
+@keyframes sl-life-fly{0%,100%{transform:translateY(0)}35%{transform:translateY(-8%) scale(1.035)}70%{transform:translateY(-3%) rotate(3deg)}}
+@keyframes sl-life-roll{0%,100%{transform:translateX(0)}35%{transform:translateX(-5%) rotate(-2deg)}70%{transform:translateX(5%) rotate(2deg)}}
+@keyframes sl-life-feed{0%,100%{transform:scale(1)}25%,65%{transform:scale(1.035,.98) translateY(2%)}45%,85%{transform:translateY(-3%)}}
+@keyframes sl-life-evolve{0%{transform:scale(.9);filter:brightness(1.4)}45%{transform:scale(1.09);filter:brightness(1.16)}100%{transform:scale(1);filter:brightness(1)}}
+@keyframes sl-life-hearts{0%{opacity:0;transform:translateY(15%) scale(.7)}30%{opacity:1;transform:translateY(0) scale(1.1)}75%{opacity:1}100%{opacity:0;transform:translateY(-10%) scale(1.05)}}
+@media(prefers-reduced-motion:reduce){.sl-live-portrait .sl-sprite-motion,.sl-pet-reaction{animation:none!important}.sl-pet-reaction{opacity:1;transform:none}}
+`;
+function InteractivePortrait({pet,appearance,state,reward}:{pet:Shelfling;appearance:ReturnType<typeof petAppearance>;state:string;reward?:PetReward}){
+ const {awake,garage,modelStage,mini}=appearance;
+ const kind=garage?"garage":pet.species==="plant"?"plant":["dragon","griffin","phoenix"].includes(pet.species)?"winged":"animal";
+ const [reaction,setReaction]=useState<{action:PetAction;id:number}|null>(null);
+ const [feedback,setFeedback]=useState("");
+ const serial=useRef(0), timer=useRef<ReturnType<typeof setTimeout>|null>(null), lastReward=useRef(0);
+ const stroke=useRef<{x:number;y:number;done:boolean}|null>(null), suppressClick=useRef(false);
+ const react=useCallback((action:PetAction)=>{
+  if(timer.current)clearTimeout(timer.current);
+  const name=pet.name;
+  const message=action==="evolve"?name+" reached a new evolution milestone!":action==="feed"?name+" enjoyed daily care!":action==="pet"?(garage?name+" gives you a little shine!":kind==="plant"?name+" loves the attention!":name+" sends you some love!"):(garage?name+" is ready to roll!":kind==="plant"?name+" sways happily!":name+" plays with you!");
+  setReaction({action,id:++serial.current});setFeedback(message);
+  timer.current=setTimeout(()=>{setReaction(null);setFeedback("");},1600);
+ },[pet.name,garage,kind]);
+ useEffect(()=>{if(reward&&reward.id!==lastReward.current){lastReward.current=reward.id;react(reward.action);}},[reward,react]);
+ useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current);},[]);
+ const symbol=reaction?.action==="feed"?<FoodIcon species={pet.species}/>:reaction?.action==="evolve"?"✦ ✧ ✦":garage?"✦ ✨":kind==="plant"?"✨ 🌿":"♡ ♥ ♡";
+ return <>
+  <div className="sl-live-portrait" data-kind={kind} data-awake={awake}>
+   <div className={"sl-sprite-base"+(mini?" sl-awake-mini":"")}><div key={reaction?.id||0} className="sl-sprite-motion" data-action={reaction?.action||"idle"}><Model species={pet.species} stage={modelStage} label={state}/></div></div>
+   {pet.fed_today?<div className="sl-food-float"><FoodIcon species={pet.species}/><span aria-hidden="true">♥</span></div>:!awake?<span className="sl-sleep-tag">{garage?"Parked":kind==="plant"?"Dormant":"Zzz"}</span>:null}
+   {reaction&&<div key={reaction.id} className="sl-pet-reaction" data-action={reaction.action} aria-hidden="true">{symbol}</div>}
+   <button type="button" className="sl-pet-touch" aria-label={(garage?"Polish ":kind==="plant"?"Give love to ":"Pet ")+pet.name}
+    onPointerDown={e=>{stroke.current={x:e.clientX,y:e.clientY,done:false};suppressClick.current=false;}}
+    onPointerMove={e=>{const s=stroke.current;if(!s||s.done||Math.abs(e.clientY-s.y)>30)return;if(Math.abs(e.clientX-s.x)>18){s.done=true;suppressClick.current=true;react("pet");}}}
+    onPointerUp={()=>{stroke.current=null;}} onPointerCancel={()=>{stroke.current=null;suppressClick.current=false;}} onPointerLeave={()=>{stroke.current=null;}}
+    onClick={e=>{if(e.detail!==0&&suppressClick.current){suppressClick.current=false;return;}react("pet");}}/>
+  </div>
+  <button type="button" className="sl-button sl-pet-play" onClick={()=>react("play")}>{garage?"Go for a ride":kind==="plant"?"Say hello":"Play with me"}</button>
+  <small className="sl-pet-feedback" role="status">{feedback||(garage?"Tap or swipe to polish":kind==="plant"?"Tap or swipe to give love":"Tap or swipe to pet")}</small>
+ </>;
+}
+function PetCard({pet,active,busy,onRelease,reward}:{pet:Shelfling;active:boolean;busy:boolean;onRelease:(pet:Shelfling)=>Promise<void>;reward?:PetReward}){
+ const appearance=petAppearance(pet),{stage,awake,garage}=appearance,food=foodFor(pet.species);
  const state=!awake?(garage?"Parked":pet.species==="plant"?"Dormant":"Sleeping"):stage===0?(garage?"Ready to roll":pet.species==="plant"?"Awake sprout":"Awake baby"):stages[stage];
- const meal=pet.fed_today?food.action+" today!":awake?"Ready for daily care":garage?"Waiting for first oil":pet.species==="plant"?"Waiting for first watering":"Waiting for first meal";
+ const meal=pet.fed_today?food.action+" today!":awake?"Care available when you’re ready":garage?"Parked comfortably":pet.species==="plant"?"Resting comfortably":"Resting comfortably";
  return <article className="sl-pet">
-  <div className={"sl-pet-portrait"+(pet.fed_today?" sl-fed":"")}><div className={mini?"sl-awake-mini":""}><Model species={pet.species} stage={modelStage} label={state}/></div>{pet.fed_today?<div className="sl-food-float"><FoodIcon species={pet.species}/><span aria-hidden="true">♥</span></div>:!awake?<span className="sl-sleep-tag">{garage?"Parked":pet.species==="plant"?"Dormant":"Zzz"}</span>:null}</div>
+  <InteractivePortrait pet={pet} appearance={appearance} state={state} reward={reward}/>
   <div className="sl-pet-content"><h4>{pet.name}</h4><span>{modelFor(pet.species)?.name} · {state}</span><small>{pet.goal_label}{pet.goal_kind.startsWith("draft")?"":" · "+pet.goal_period}</small>
   <div className={"sl-care-badge"+(pet.fed_today?" sl-care-done":"")}><FoodIcon species={pet.species}/><div><strong>{meal}</strong><small>{food.label}</small></div></div>
   {pet.feed_count!==undefined&&pet.feed_count>0&&<small>{pet.feed_count} {pet.feed_count===1?"day":"days"} cared for</small>}
@@ -65,6 +133,9 @@ export function Shelflings({session,authorId="",revision=0}:{session:ReaderSessi
  const [data,setData]=useState<ShelflingDashboard|null>(null),[err,setErr]=useState(""),[retry,setRetry]=useState(0),[open,setOpen]=useState(false),[goal,setGoal]=useState(""),[theme,setTheme]=useState<string>("jungle"),[species,setSpecies]=useState(""),[name,setName]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
  useEffect(()=>{const refreshDay=()=>setDay(localDay());const timer=window.setInterval(refreshDay,60000);window.addEventListener("focus",refreshDay);document.addEventListener("visibilitychange",refreshDay);return()=>{clearInterval(timer);window.removeEventListener("focus",refreshDay);document.removeEventListener("visibilitychange",refreshDay);};},[]);
  useEffect(()=>{let active=true;setErr("");shelfRpc<ShelflingDashboard>(session,"blk_shelfling_dashboard",{p_author:authorId,p_day:day}).then(d=>{if(active)setData(d);}).catch(e=>{if(active)setErr(e.message);});return()=>{active=false;};},[session.access_token,authorId,revision,retry,day]);
+ const previousPets=useRef<Map<string,Shelfling>>(new Map()),rewardId=useRef(0);
+ const [rewards,setRewards]=useState<Record<string,PetReward>>({});
+ useEffect(()=>{if(!data)return;const next:Record<string,PetReward>={};for(const p of data.pets){const key=petKey(p),before=previousPets.current.get(key);if(before){const action=stageFor(p.progress)>stageFor(before.progress)?"evolve":!before.fed_today&&p.fed_today?"feed":null;if(action)next[key]={id:++rewardId.current,action};}}previousPets.current=new Map(data.pets.map(p=>[petKey(p),p]));setRewards(next);},[data]);
  const activeKeys=new Set((data?.options||[]).map(o=>optionKey(o.kind,o.period))), already=new Set((data?.pets||[]).map(p=>optionKey(p.goal_kind,p.goal_period)));
  const available=(data?.options||[]).filter(o=>!already.has(optionKey(o.kind,o.period)));
  const chosen=available.find(o=>optionKey(o.kind,o.period)===goal);
@@ -86,7 +157,8 @@ export function Shelflings({session,authorId="",revision=0}:{session:ReaderSessi
  const care=data?.care?.day===day?data.care:undefined;
  const alreadyCared=!!care&&!!data?.pets.some(p=>p.fed_today);
  return <section className="sl-section" aria-label={authorId?"Author Shelflings":"Reader Shelflings"}>
- {!authorId&&<div className="sl-daily-care"><div><h4>Daily reading check-in</h4><p>{care?.complete?"Today's reading is done! Daily care is recorded.":"Read today? Check in to wake and feed your companions."}</p></div><button type="button" className="sl-button sl-primary" disabled={!care||care.complete||busy} onClick={checkIn}>{care?.complete?"✓ Read today":busy?"Saving…":"I read today"}</button>{err&&<p role="alert">{err} <button className="sl-button" type="button" onClick={()=>setRetry(v=>v+1)}>Retry</button></p>}</div>}
+ <style>{interactionCss}</style>
+ {!authorId&&<div className="sl-daily-care"><div><h4>Daily reading check-in</h4><p>{care?.complete?"Today's reading is done! Daily care is recorded.":"Read today? Check in to wake and feed your companions. No pressure if you skip a day."}</p></div><button type="button" className="sl-button sl-primary" disabled={!care||care.complete||busy} onClick={checkIn}>{care?.complete?"✓ Read today":busy?"Saving…":"I read today"}</button>{err&&<p role="alert">{err} <button className="sl-button" type="button" onClick={()=>setRetry(v=>v+1)}>Retry</button></p>}</div>}
  <GoalAccordion label={authorId?"Author Shelflings":"Reader Shelflings"} heading={<h3>My Shelflings</h3>} showLabel="View" hideLabel="Hide"
  summary={data?<><span>{data.pets.length?current.length+" growing · "+collection.length+" in collection":available.length?"No Shelflings yet · "+available.length+" "+(available.length===1?"goal":"goals")+" ready":"No Shelflings yet"}</span>{alreadyCared&&<span>Daily care earned today</span>}</>:err?"Shelflings unavailable. View to retry.":"Loading Shelflings…"}>
  <header className="sl-header"><p>{authorId?"Choose a companion for a draft or annual goal. Complete your daily word target to care for them.":"Choose a companion for a monthly or annual book goal. Check in daily to care for them."}</p>{available.length>0&&<button className="sl-button sl-primary" type="button" onClick={()=>{setOpen(!open);setGoal(optionKey(available[0].kind,available[0].period));setNotice("");}}>{open?"Close":"Choose a Shelfling"}</button>}</header>
@@ -96,7 +168,7 @@ export function Shelflings({session,authorId="",revision=0}:{session:ReaderSessi
  {!data&&!err&&<p role="status">Loading Shelflings…</p>}
  {data&&!data.options.length&&!data.pets.length&&<p>Set a {authorId?"draft, annual word, manuscript or publishing":"monthly or annual book"} goal to adopt your first Shelfling.</p>}
  {open&&available.length>0&&<form className="sl-adoption" onSubmit={adopt}><label>Grow with this goal<select value={chosen?goal:""} required onChange={e=>setGoal(e.target.value)}><option value="" disabled>Choose a goal</option>{available.map(o=><option key={optionKey(o.kind,o.period)} value={optionKey(o.kind,o.period)}>{o.label} ({o.current_value.toLocaleString()} / {o.target.toLocaleString()})</option>)}</select></label><div className="sl-theme-tabs" aria-label="Collections">{collections.map(c=><button key={c.id} type="button" className="sl-button" aria-pressed={theme===c.id} onClick={()=>{setTheme(c.id);setSpecies("");}}>{c.name}</button>)}</div><div className="sl-pick-grid">{pickedCollection.models.map(([id,label])=><button key={id} type="button" className="sl-choice" aria-pressed={species===id} onClick={()=>setSpecies(id)}><Model species={id} stage={0}/><span>{label}</span></button>)}</div><label>Name your Shelfling<input required maxLength={40} value={name} onChange={e=>setName(e.target.value)} placeholder="A little name for your companion"/></label><button className="sl-button sl-primary" type="submit" disabled={busy||!chosen||!species||!name.trim()}>{busy?"Adopting…":"Adopt Shelfling"}</button></form>}
- {current.length>0&&<div className="sl-pet-grid">{current.map(p=><PetCard key={optionKey(p.goal_kind,p.goal_period)+"|"+p.created_at} pet={p} active busy={busy} onRelease={releasePet}/>)}</div>}
- {collection.length>0&&<details className="sl-collection" open={!current.length}><summary>My collection ({collection.length})</summary><div className="sl-pet-grid">{collection.map(p=><PetCard key={optionKey(p.goal_kind,p.goal_period)+"|"+p.created_at} pet={p} active={false} busy={busy} onRelease={releasePet}/>)}</div></details>}
- <small>Daily care wakes your companion and keeps them happy. Evolution is earned only through your {authorId?"draft and annual":"book"} goals at 25%, 50%, 75% and 100%. Missing a day never takes away progress. Your Shelflings and care history stay private.</small></GoalAccordion></section>;
+ {current.length>0&&<div className="sl-pet-grid">{current.map(p=><PetCard key={optionKey(p.goal_kind,p.goal_period)+"|"+p.created_at} pet={p} reward={rewards[petKey(p)]} active busy={busy} onRelease={releasePet}/>)}</div>}
+ {collection.length>0&&<details className="sl-collection" open={!current.length}><summary>My collection ({collection.length})</summary><div className="sl-pet-grid">{collection.map(p=><PetCard key={optionKey(p.goal_kind,p.goal_period)+"|"+p.created_at} pet={p} reward={rewards[petKey(p)]} active={false} busy={busy} onRelease={releasePet}/>)}</div></details>}
+ <small>Daily care is an optional reward. Petting and playing are always available, even on rest days. Evolution is earned only through your {authorId?"draft and annual":"book"} goals at 25%, 50%, 75% and 100%. Missing a day never takes away progress, evolution or your companion. Your Shelflings and care history stay private.</small></GoalAccordion></section>;
 }
