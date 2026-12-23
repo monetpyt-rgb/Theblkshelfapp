@@ -516,3 +516,43 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 .notification-settings {flex-shrink:0;border-top:1px solid var(--line);max-height:48dvh;overflow:auto;}
 .notification-settings-toggle {display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;cursor:pointer;min-height:48px;border:0;background:transparent;color:#efc78d;text-align:left;}
 @media(max-width:420px){.app-header-actions{gap:.3rem}.app-header-actions .website-link{min-width:44px}.app-header-leading .embedded-back{max-width:42vw!important}.notification-drawer[data-slot="sheet-content"]{width:100%}}
+
+
+/* Accessibility: core keyboard affordances and optional reader preferences. */
+:where(button, a, input, select, textarea, summary, [role="button"], [tabindex]):focus-visible {
+  outline: 3px solid #f9da9f;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 2px #130e0b;
+}
+.blk-skip-link { position: fixed; z-index: 10000; top: max(12px, env(safe-area-inset-top)); left: 12px; transform: translateY(-200%); padding: .8rem 1rem; border-radius: .5rem; background: #f9da9f; color: #130e0b; font-weight: 700; }
+.blk-skip-link:focus { transform: none; }
+#app-content { scroll-margin-top: 8rem; }
+#app-content:focus { outline: none; }
+.book-title-open { display: block; width: 100%; padding: 0; border: 0; background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.book-copy h3:focus-within { overflow: visible; display: block; }
+.book-title-open:focus-visible { outline-offset: 2px; border-radius: 3px; }
+.blk-accessibility { width: min(100%, 76rem); margin: 0 auto; padding: 0 clamp(.75rem, 3vw, 2rem); }
+.blk-accessibility summary { display: list-item; width: fit-content; min-height: 44px; padding: .65rem .35rem; cursor: pointer; font-size: .875rem; font-weight: 700; color: var(--gold-bright); }
+.blk-accessibility-panel { display: grid; gap: .65rem; max-width: 35rem; margin: 0 0 .75rem; padding: 1rem; background: var(--panel); border: 1px solid var(--gold); color: var(--cream); border-radius: .75rem; }
+.blk-accessibility-panel label { display: flex; gap: .65rem; align-items: center; flex-wrap: wrap; min-height: 44px; cursor: pointer; }
+.blk-accessibility-panel label input { width: 1.25rem; height: 1.25rem; accent-color: var(--gold); }
+.blk-accessibility-panel select, .blk-accessibility-panel button { min-height: 44px; padding: .35rem .65rem; color: var(--cream); background: var(--panel-raised); border: 1px solid var(--gold); border-radius: .4rem; }
+.blk-accessibility-panel p { margin: 0; line-height: 1.5; }
+html[data-blk-text="112"] { font-size: 112.5%; }
+html[data-blk-text="125"] { font-size: 125%; }
+html[data-blk-text="150"] { font-size: 150%; }
+html[data-blk-text="200"] { font-size: 200%; }
+html[data-blk-text]:not([data-blk-text="100"]) .bottom-nav span { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; text-align: center; }
+html:is([data-blk-text="150"], [data-blk-text="200"]) .app-header { flex-wrap: wrap; }
+html:is([data-blk-text="150"], [data-blk-text="200"]) .bottom-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html:is([data-blk-text="150"], [data-blk-text="200"]) .app-frame { padding-bottom: 10rem; }
+html[data-blk-simple="true"] body, html[data-blk-contrast="true"] body { background: #130e0b; }
+html[data-blk-contrast="true"] { --background:#080604; --foreground:#fff; --card:#130e0b; --card-foreground:#fff; --popover:#130e0b; --popover-foreground:#fff; --muted-foreground:#fff; --cream:#fff; --cream-muted:#fff; --gold:#ffe1a6; --gold-bright:#ffe1a6; --ring:#ffe1a6; --line:rgba(255,255,255,.55); --border:rgba(255,255,255,.55); --input:rgba(255,255,255,.65); }
+html[data-blk-contrast="true"] .bottom-nav :is(button, a) { color: #fff; }
+html[data-blk-contrast="true"] .bottom-nav button.active { color: var(--gold-bright); }
+html[data-blk-links="true"] .app-frame a { text-decoration: underline !important; text-underline-offset: .15em; }
+html[data-blk-motion="true"] { scroll-behavior: auto; }
+html[data-blk-motion="true"] .app-frame *, html[data-blk-motion="true"] .app-frame *::before, html[data-blk-motion="true"] .app-frame *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+@media (prefers-reduced-motion: reduce) {
+  .app-frame *, .app-frame *::before, .app-frame *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}
