@@ -313,7 +313,7 @@ function BookCard({ book, status, favorite, onOpen, onQuickSave, onStatusChange,
       </button>
       {rank ? <span className="rank-badge">#{rank}</span> : null}
       <div className="cover-shell"><img src={book.cover} alt={`${book.title} cover`} loading="lazy" onError={(event) => { event.currentTarget.src = DEFAULT_COVER; }} /></div>
-      <div className="book-copy"><p className="book-genre">{book.genre}</p><h3>{book.title}</h3><p className="book-author">{book.author}</p></div>
+      <div className="book-copy"><p className="book-genre">{book.genre}</p><h3><button type="button" className="book-title-open" data-book-open={book.id} style={{minHeight: 24}} aria-label={`${book.title} by ${book.author}, view book details`} onClick={event => { event.stopPropagation(); onOpen(book); }}>{book.title}</button></h3><p className="book-author">{book.author}</p></div>
       <div className="card-shelf-control" onClick={(event) => event.stopPropagation()}><ShelfPicker title={book.title} status={status} onChange={(value) => onStatusChange(book, value)} /></div>
     </article>
   );
@@ -355,10 +355,55 @@ function PasswordField({ label, value, onChange, disabled, autoComplete, placeho
   </div>;
 }
 
+type ReaderAccessibilityPreferences = { text: string; contrast: boolean; motion: boolean; simple: boolean; links: boolean };
+const DEFAULT_ACCESSIBILITY: ReaderAccessibilityPreferences = { text: "100", contrast: false, motion: false, simple: false, links: false };
+const ACCESSIBILITY_KEY = "blk-shelf:accessibility:v1";
+function AccessibilitySettings() {
+  const [prefs, setPrefs] = useState<ReaderAccessibilityPreferences>(DEFAULT_ACCESSIBILITY);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(window.localStorage.getItem(ACCESSIBILITY_KEY) || "{}");
+      if (stored && typeof stored === "object") setPrefs({
+        text: ["100", "112", "125", "150", "200"].includes(stored.text) ? stored.text : "100",
+        contrast: stored.contrast === true, motion: stored.motion === true,
+        simple: stored.simple === true, links: stored.links === true,
+      });
+    } catch { /* Preferences are optional; denied storage must not block the app. */ }
+    setLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    const root = document.documentElement;
+    root.dataset.blkText = prefs.text;
+    root.dataset.blkContrast = String(prefs.contrast);
+    root.dataset.blkMotion = String(prefs.motion);
+    root.dataset.blkSimple = String(prefs.simple);
+    root.dataset.blkLinks = String(prefs.links);
+    try { window.localStorage.setItem(ACCESSIBILITY_KEY, JSON.stringify(prefs)); } catch { /* Storage may be unavailable. */ }
+  }, [loaded, prefs]);
+  const toggles = [
+    { key: "contrast", label: "Higher contrast" }, { key: "motion", label: "Reduce motion" },
+    { key: "simple", label: "Simplified background" }, { key: "links", label: "Underline links" },
+  ] as const;
+  return <details className="blk-accessibility">
+    <summary>Accessibility settings</summary>
+    <div className="blk-accessibility-panel">
+      <p>Display preferences are saved on this device. Embedded pages may have their own display settings.</p>
+      <label>Text size <select value={prefs.text} onChange={event => setPrefs(previous => ({...previous, text: event.target.value}))}>
+        <option value="100">Default (100%)</option><option value="112">112.5%</option><option value="125">125%</option><option value="150">150%</option><option value="200">200%</option>
+      </select></label>
+      {toggles.map(({key,label}) => <label key={key}><input type="checkbox" checked={prefs[key]} onChange={event => setPrefs(previous => ({...previous, [key]: event.target.checked}))} />{label}</label>)}
+      <button type="button" onClick={() => setPrefs({...DEFAULT_ACCESSIBILITY})}>Reset accessibility settings</button>
+    </div>
+  </details>;
+}
+
 export default function BlkShelfApp() {
   const { current, previous, path, visit, back } = useReadingTrail();
   const view = current.view;
   const selectedBook = current.book;
+  const bookOpener = useRef<HTMLElement | null>(null);
   const backLabel = previous?.book ? "Book" : previous?.page?.title || (previous && screenNames[previous.view]);
   function setView(next: View) { visit({ view: next }); }
   function openReader(handle:string) { if(handlePattern.test(handle)) visit({view:"space",address:{handle}}); }
@@ -850,6 +895,9 @@ export default function BlkShelfApp() {
     void persistShelfAction({ bookId: book.id, status: value === "remove" ? null : value as ShelfStatus });
   }
   function openBook(book: Book) {
+    const active = document.activeElement;
+    const bookButton = Array.from(document.querySelectorAll<HTMLElement>("[data-shelf-screen]:not([hidden]) [data-book-open]")).find(element => element.dataset.bookOpen === book.id);
+    bookOpener.current = active instanceof HTMLElement && active.dataset.bookOpen === book.id ? active : bookButton ?? (active instanceof HTMLElement && active !== document.body ? active : null);
     try {
       const key = `tracked_book_click_${book.id}`;
       const last = Number(window.sessionStorage.getItem(key) || 0);
@@ -1086,6 +1134,7 @@ export default function BlkShelfApp() {
   }
 
   return <main className="app-frame">
+    <a href="#app-content" className="blk-skip-link" onClick={event => { event.preventDefault(); document.getElementById("app-content")?.focus(); }}>Skip to main content</a>
     <header className="app-header">
       {previous && view !== "home" ? <div className="app-header-leading">
         <button type="button" className="brand-button" aria-label="Home" onClick={() => setView("home")}><img src={LOGO} alt="" /></button>
@@ -1094,15 +1143,24 @@ export default function BlkShelfApp() {
       <div className="app-header-actions"><button type="button" className="website-link app-update-check" onClick={()=>{if(availableRelease)applyNewRelease();else void updateWatcher.current?.checkNow();}} disabled={checkingUpdate} aria-label={availableRelease?"Install app update":"Check for app updates"}>{checkingUpdate?<LoaderCircle size={15} className="spin"/>:<RefreshCw size={15}/>} {checkingUpdate?"Checking…":"Update"}{availableRelease&&<span className="app-red-dot" aria-hidden="true"/>}</button><NotificationInbox key={readerSession?.user.id || "guest"} session={readerSession} open={notificationOpen} setOpen={setNotificationOpen} onLogin={()=>openAuth("login")} onNotice={openNotification}/></div>
     </header>
     {availableRelease&&<div className="app-update-notice" role="status"><span>New BLK Shelf update available</span><button type="button" onClick={applyNewRelease}>Update now</button></div>}
-    <div className="app-content">
-      {loadError ? <div className="data-notice"><LoaderCircle size={18} /> The live shelf is taking a minute. Try refreshing shortly.</div> : null}
+    <AccessibilitySettings />
+    <div role="status" className="sr-only">{!selectedBook ? `Viewing ${current.page?.title || screenNames[view]}` : ""}</div>
+    <div id="app-content" className="app-content" tabIndex={-1}>
+      {loadError ? <div className="data-notice" role="alert"><LoaderCircle size={18} /> The live shelf is taking a minute. Try refreshing shortly.</div> : null}
       {screens.map(item => <div key={item.id} data-shelf-screen={item.id} hidden={item.id !== visible.id}>
         {showScreen(item)}
       </div>)}
     </div>
     <nav className="bottom-nav" aria-label="App navigation">{navItems.map((item) => { const Icon = item.icon; return <button type="button" key={item.id} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined} aria-label={item.id === "shelf" && authorReleases.length ? `My Shelf, ${authorReleases.length} upcoming books from favorite authors` : item.label}><Icon size={20} strokeWidth={view === item.id ? 2.5 : 1.8} />{item.id === "shelf" && authorReleases.length ? <b className="shelf-update-badge">{authorReleases.length > 99 ? "99+" : authorReleases.length}</b> : null}<span>{item.label}</span></button>; })}</nav>
     <Sheet open={Boolean(selectedBook)} onOpenChange={(open) => { if (!open && selectedBook) back(); }}>
-      <SheetContent side="right" className="book-sheet" onCloseAutoFocus={event => event.preventDefault()}>
+      <SheetContent side="right" className="book-sheet" onCloseAutoFocus={event => {
+        event.preventDefault();
+        requestAnimationFrame(() => {
+          const target = bookOpener.current;
+          if (target?.isConnected && !target.closest("[hidden]")) target.focus({preventScroll: true});
+          else document.getElementById("app-content")?.focus({preventScroll: true});
+        });
+      }}>
         {activeDetail ? <div className="sheet-scroll">
           <div className="book-sheet-topbar">
             {backButton()}
