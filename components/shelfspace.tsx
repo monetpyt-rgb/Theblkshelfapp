@@ -26,34 +26,39 @@ function Song({url,title}:{url:string;title?:string}) {
   const [spin,setSpin] = useState(true);
   if (!track) return null;
   const trackName = title?.trim() || "My profile song";
-  return <section className="ss-vinyl-song" aria-label="Profile song">
+  const disc = <span className="ss-vinyl-disc" aria-hidden="true" style={{animationPlayState:spin?"running":"paused"}}><span className="ss-vinyl-label"><span>BLK</span><i/></span></span>;
+  return <>
     <style>{`
       @keyframes ssVinylTurn { to { transform: rotate(360deg); } }
-      .ss-vinyl-song { display:grid; justify-items:center; gap:10px; margin:16px 0; padding:18px 12px; border:1px solid color-mix(in srgb,var(--ss-accent,#f3c17c) 32%,transparent); border-radius:18px; background:rgba(0,0,0,.16); text-align:center; }
-      .ss-vinyl-disc { width:clamp(112px,42vw,156px); aspect-ratio:1; border-radius:50%; position:relative; display:grid; place-items:center; overflow:hidden; border:2px solid #303030; background:repeating-radial-gradient(circle,#151515 0px,#222 1px,#0b0b0b 3px,#181818 4px); box-shadow:0 8px 20px #0008,inset 0 0 0 3px #080808; animation:ssVinylTurn 7s linear infinite; }
+      .ss-vinyl-header { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,108px); align-items:start; gap:8px 12px; }
+      .ss-vinyl-identity { min-width:0; overflow-wrap:anywhere; }
+      .ss-vinyl-song { display:flex; flex-direction:column; align-items:center; min-width:0; padding:10px 0 0; text-align:center; }
+      .ss-vinyl-disc { width:64px; aspect-ratio:1; border-radius:50%; position:relative; display:grid; place-items:center; overflow:hidden; border:1px solid #353535; background:repeating-radial-gradient(circle,#151515 0px,#222 1px,#0b0b0b 2px,#181818 3px); box-shadow:0 4px 10px #0008,inset 0 0 0 2px #080808; animation:ssVinylTurn 7s linear infinite; }
       .ss-vinyl-disc::before { content:""; position:absolute; inset:0; border-radius:50%; background:conic-gradient(from 40deg,transparent 0deg,#fff2 25deg,transparent 70deg,transparent 180deg,#fff2 206deg,transparent 254deg); }
-      .ss-vinyl-label { z-index:1; width:36%; aspect-ratio:1; border-radius:50%; display:grid; place-items:center; color:#1a1410; background:var(--ss-accent,#f3c17c); border:1px solid #20150c; box-shadow:0 0 0 2px #101010; position:relative; }
-      .ss-vinyl-label::after { content:""; position:absolute; width:11%; aspect-ratio:1; border-radius:50%; background:#171717; box-shadow:0 0 0 1px #ffffff40; }
-      .ss-vinyl-label span { position:absolute; top:14%; font-size:9px; font-weight:800; letter-spacing:.08em; }
-      .ss-vinyl-label i { position:absolute; bottom:15%; width:42%; height:2px; border-radius:1px; background:currentColor; }
-      .ss-vinyl-meta { display:grid; gap:3px; max-width:100%; overflow-wrap:anywhere; }
-      .ss-vinyl-meta strong { font-size:1.05rem; }
-      .ss-vinyl-meta small { font-size:.82rem; }
-      .ss-vinyl-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; }
-      .ss-vinyl-song .ss-vinyl-control { min-height:44px; padding:8px 12px; border-radius:999px; font:inherit; color:inherit; background:transparent; border:1px solid currentColor; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:5px; cursor:pointer; }
-      .ss-vinyl-song .ss-vinyl-link { background:var(--ss-accent,#f3c17c); color:#1a1410; border-color:transparent; font-weight:700; }
-      .ss-vinyl-song iframe { width:100%; border:0; border-radius:12px; }
-      @media(prefers-reduced-motion:reduce) { .ss-vinyl-disc { animation:none!important; } .ss-vinyl-song .ss-vinyl-spin-control { display:none; } }
+      .ss-vinyl-label { z-index:1; width:38%; aspect-ratio:1; border-radius:50%; display:grid; place-items:center; color:#1a1410; background:var(--ss-accent,#f3c17c); border:1px solid #20150c; position:relative; }
+      .ss-vinyl-label::after { content:""; position:absolute; width:12%; aspect-ratio:1; border-radius:50%; background:#171717; }
+      .ss-vinyl-label span { position:absolute; top:11%; font:800 6px system-ui,sans-serif; letter-spacing:.025em; }
+      .ss-vinyl-label i { position:absolute; bottom:16%; width:44%; height:1px; border-radius:1px; background:currentColor; }
+      .ss .ss-vinyl-spin-control { position:relative; display:grid; place-items:center; min-width:64px; min-height:64px; border-radius:50%; }
+      .ss-vinyl-static { display:none; }
+      .ss-vinyl-spin-hint { position:absolute; right:-2px; bottom:-1px; width:17px; height:17px; background:var(--ss-accent,#f3c17c); color:#1a1410; border-radius:50%; border:1px solid var(--ss-base,#21140f); display:grid; place-items:center; font:800 10px/1 system-ui,sans-serif; }
+      .ss .ss-vinyl-title { display:flex; flex-direction:column; justify-content:center; align-items:center; gap:2px; min-height:44px; width:100%; padding:4px 2px; color:var(--ss-accent,#f3c17c); text-align:center; border-radius:6px; }
+      .ss-vinyl-title strong { font-size:.78rem; line-height:1.23; overflow-wrap:anywhere; max-width:100%; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+      .ss-vinyl-title small { font-size:.66rem; line-height:1.2; color:inherit; }
+      .ss-vinyl-expanded { grid-column:1/-1; display:grid; justify-items:center; gap:8px; padding:10px 0; width:100%; min-width:0; }
+      .ss-vinyl-expanded strong { overflow-wrap:anywhere; text-align:center; }
+      .ss-vinyl-expanded iframe { width:100%; border:0; border-radius:12px; }
+      .ss-vinyl-expanded a { display:inline-flex; align-items:center; gap:6px; min-height:44px; color:var(--ss-accent,#f3c17c); }
+      @media(max-width:350px) { .ss-vinyl-header { grid-template-columns:minmax(0,1fr) minmax(0,86px); gap:8px; } }
+      @media(prefers-reduced-motion:reduce) { .ss-vinyl-disc { animation:none!important; } .ss .ss-vinyl-spin-control { display:none; } .ss-vinyl-static { display:block; } }
     `}</style>
-    <div className="ss-vinyl-disc" aria-hidden="true" style={{animationPlayState:spin?"running":"paused"}}><div className="ss-vinyl-label"><span>BLK</span><i/></div></div>
-    <div className="ss-vinyl-meta"><strong>{trackName}</strong><small>{track.service}</small></div>
-    <div className="ss-vinyl-actions">
-      <button type="button" className="ss-vinyl-control ss-vinyl-spin-control" onClick={()=>setSpin(v=>!v)}>{spin?"Pause record":"Spin record"}</button>
-      <button type="button" className="ss-vinyl-control ss-vinyl-link" onClick={()=>setPlay(v=>!v)} aria-expanded={play}><Music2 size={16} aria-hidden="true"/>{play?"Hide player":"Load player"}</button>
+    <div className="ss-vinyl-song" role="group" aria-label="Profile song">
+      <button type="button" className="ss-vinyl-spin-control" onClick={()=>setSpin(v=>!v)} aria-label={spin?"Pause record animation":"Spin record animation"} title={spin?"Pause record":"Spin record"}>{disc}<span className="ss-vinyl-spin-hint" aria-hidden="true">{spin?"Ⅱ":"▶"}</span></button>
+      <span className="ss-vinyl-static">{disc}</span>
+      <button type="button" className="ss-vinyl-title" onClick={()=>setPlay(v=>!v)} aria-expanded={play} aria-label={(play?"Hide player for ":"Open player for ")+trackName} title={trackName}><strong>{trackName}</strong><small>{track.service} <span aria-hidden="true">{play?"▴":"▾"}</span></small></button>
     </div>
-    {play && <iframe title={track.service+" song player"} height={track.service === "Spotify" ? 80 : 175} referrerPolicy="no-referrer" src={track.embed} allow="encrypted-media; fullscreen; picture-in-picture"/>}
-    <a className="ss-vinyl-control" href={track.href} target="_blank" rel="noopener noreferrer">Listen on {track.service} ↗</a>
-  </section>;
+    {play && <div className="ss-vinyl-expanded" role="group" aria-label="Song player"><strong>{trackName}</strong><iframe title={track.service+" song player"} height={track.service === "Spotify" ? 80 : 175} referrerPolicy="no-referrer" src={track.embed} allow="encrypted-media; fullscreen; picture-in-picture"/><a href={track.href} target="_blank" rel="noopener noreferrer"><Music2 size={14} aria-hidden="true"/>Listen on {track.service} ↗</a></div>}
+  </>;
 }
 export function SpaceCard({profile,catalog,visitor=false,preview=false,common=[],kin}:{
   profile:Shared; catalog:Catalog; visitor?:boolean; preview?:boolean; common?:string[]; kin?:ReactNode;
@@ -79,13 +84,17 @@ export function SpaceCard({profile,catalog,visitor=false,preview=false,common=[]
       <span className="ss-stamp">✦ &nbsp; THE BLK SHELF &nbsp; / &nbsp; MY SHELF</span>
     </div>
     <div className="ss-inner">
-      <div className="ss-avatar">{c.avatar ? <img alt="" src={c.avatar}/> : <span>{Array.from(c.name.trim()||"R")[0].toUpperCase()}</span>}</div>
-      {c.mood && <div className="ss-mood">✦ &nbsp;{c.mood}</div>}
-      <h2>{c.name||"Your name"}</h2><div className="ss-handle">@{handle||"yourhandle"}</div>
+      <div className={c.song && music(c.song)?"ss-vinyl-header":undefined}>
+        <div className="ss-vinyl-identity">
+          <div className="ss-avatar">{c.avatar ? <img alt="" src={c.avatar}/> : <span>{Array.from(c.name.trim()||"R")[0].toUpperCase()}</span>}</div>
+          {c.mood && <div className="ss-mood">✦ &nbsp;{c.mood}</div>}
+          <h2>{c.name||"Your name"}</h2><div className="ss-handle">@{handle||"yourhandle"}</div>
+        </div>
+        {c.song && <Song key={c.song} url={c.song} title={c.songTitle}/>}
+      </div>
       {kin}
       {c.bio && <p className="ss-bio">{c.bio}</p>}
       <div className="ss-tags">{c.genres.split(",").map(s=>s.trim()).filter(Boolean).slice(0,8).map((g,i)=><span key={i}>{g}</span>)}</div>
-      {c.song && <Song key={c.song} url={c.song} title={c.songTitle}/>}
       {now && <section className="ss-now"><button type="button" disabled={preview} onClick={()=>catalog.onBook(now.id)}>
         <img src={now.cover} alt=""/><span><small>Currently reading</small><strong>{now.title}</strong>{now.author}</span><ChevronRight size={18}/>
       </button>{save(now)}</section>}
