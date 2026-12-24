@@ -6,7 +6,7 @@ import { stripTypeScriptTypes } from "node:module";
 const read = name => readFileSync(new URL("../"+name,import.meta.url),"utf8");
 const moduleUrl = source => "data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(source)).toString("base64");
 const lib = moduleUrl(read("lib/shelfspace.ts"));
-const {safeSettings,blank,linkFor,music,palettes,patterns,PUBLIC_APP_ORIGIN}=await import(lib);
+const {safeSettings,blank,linkFor,music,palettes,patterns,profileIssues,ProfileFieldError,PUBLIC_APP_ORIGIN}=await import(lib);
 const owner={handle:"reader_1",visibility:"private",card:{...blank,name:"Reader",books:["book1","book2"]},revision:0};
 const token="b7b8bc45-8ba2-4540-9cdd-8fc8f9051f10";
 const base="https://test.invalid";
@@ -88,4 +88,31 @@ test("My Shelf supports all existing and new profile colors and animal prints",(
   assert.ok(patterns.includes("Leopard") && patterns.includes("Zebra"));
   assert.throws(()=>safeSettings({...owner,card:{...owner.card,theme:"unknown"}}));
   assert.throws(()=>safeSettings({...owner,card:{...owner.card,pattern:"unknown"}}));
+});
+
+test("Profile errors name every invalid field and keep valid data intact",()=>{
+  const draft={...owner,handle:"a",card:{...owner.card,name:"",song:"https://open.spotify.com/playlist/test",quotes:[{text:"Bad\tformat",source:"Book"}]}};
+  assert.deepEqual(profileIssues(draft).map(x=>x.field),["handle","name","song","quotes.0.text"]);
+  assert.throws(()=>safeSettings(draft),error=>error instanceof ProfileFieldError && error.field==="handle");
+  const track="https://open.spotify.com/track/1a2b3c4d5e6f7g8h9i0j1k";
+  const valid={...owner,card:{...owner.card,song:track,songTitle:"Track title"}};
+  assert.deepEqual(profileIssues(valid),[]);
+  assert.equal(safeSettings(valid).card.songTitle,"Track title");
+  assert.deepEqual(profileIssues({...valid,card:{...valid.card,songTitle:"a".repeat(121)}}).map(x=>x.field),["songTitle"]);
+});
+test("Profile save errors identify the field, or explain a non-field failure",async()=>{
+  const malformed={...owner,card:{...owner.card,name:""}};
+  const bad=await route.PUT(req("PUT",malformed,true));
+  assert.equal(bad.status,400);
+  assert.equal((await bad.json()).field,"name");
+  globalThis.rpc=()=>({error:"taken"});
+  const taken=await route.PUT(req("PUT",owner,true));
+  assert.equal(taken.status,409);
+  assert.equal((await taken.json()).field,"handle");
+  globalThis.rpc=()=>({error:"invalid_song_title"});
+  assert.equal((await (await route.PUT(req("PUT",owner,true))).json()).field,"songTitle");
+  globalThis.rpc=()=>({error:"too_large"});
+  const tooLarge=await route.PUT(req("PUT",owner,true));
+  assert.equal(tooLarge.status,413);
+  assert.match((await tooLarge.json()).error,/smaller profile and banner pictures/);
 });
