@@ -31,16 +31,24 @@ declare
   k text;
 begin
   if uid is null then raise exception 'Login required'; end if;
-  if p_card is null or jsonb_typeof(p_card) <> 'object' or octet_length(p_card::text)>400000
-    or (p_card - array['name','bio','mood','genres','theme','font','pattern','avatar','banner','song','now',
-      'books','authors','quotes','extras','booksTitle','quotesTitle','authorsTitle','extraTitle']) <> '{}'::jsonb
-    or coalesce(length(trim(p_card->>'name')),0) not between 1 and 40
-    or position('@' in p_card->>'name') > 0 then
+  if p_card is not null and octet_length(p_card::text)>400000 then
+    return jsonb_build_object('error','too_large');
+  end if;
+  if p_card is null or jsonb_typeof(p_card) <> 'object'
+    or (p_card - array['name','bio','mood','genres','theme','font','pattern','avatar','banner','song','songTitle','now',
+      'books','authors','quotes','extras','booksTitle','quotesTitle','authorsTitle','extraTitle']) <> '{}'::jsonb then
     return jsonb_build_object('error','invalid');
+  end if;
+  if coalesce(length(trim(p_card->>'name')),0) not between 1 and 40
+    or position('@' in p_card->>'name') > 0 then
+    return jsonb_build_object('error','invalid_name');
+  end if;
+  if p_card ? 'songTitle' and (jsonb_typeof(p_card->'songTitle') is distinct from 'string' or length(p_card->>'songTitle') > 120) then
+    return jsonb_build_object('error','invalid_song_title');
   end if;
   foreach k in array array['books','authors','quotes','extras'] loop
     if jsonb_typeof(p_card->k) is distinct from 'array' or jsonb_array_length(p_card->k)>5 then
-      return jsonb_build_object('error','invalid');
+      return jsonb_build_object('error','invalid_' || k);
     end if;
   end loop;
   select * into oldrow from public.blk_shelf_spaces where user_id=uid for update;
