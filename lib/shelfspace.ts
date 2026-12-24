@@ -41,7 +41,9 @@ function record(item: unknown) {
   return item as Record<string, unknown>;
 }
 function field(value: unknown, limit: number) {
-  if (typeof value !== "string" || value.trim().length > limit || /[\u0000-\u0009\u000b-\u001f\u007f]/.test(value)) throw Error("Check the length and formatting of your entries.");
+  if (typeof value !== "string") throw Error("Enter text in this field.");
+  if (value.trim().length > limit) throw Error("Use no more than " + limit + " characters.");
+  if (/[\u0000-\u0009\u000b-\u001f\u007f]/.test(value)) throw Error("Remove tabs or unsupported formatting; try pasting plain text.");
   return value.trim();
 }
 function choice<T extends string>(value: unknown, options: readonly T[]): T {
@@ -69,31 +71,67 @@ export function safeHandle(input: unknown) {
   }
   return value;
 }
-// Explicit projection on both write and read. Never spread arbitrary account fields into public JSON.
-export function safeCard(input: unknown): Space {
-  const x = record(input);
-  const name = field(x.name,40);
-  if (!name || name.includes("@")) throw Error("Choose a profile name, not an email address.");
-  const song = field(x.song,1000);
-  const track = music(song);
-  if (song && !track) throw Error("Paste a Spotify track or Apple Music song link, not an album or playlist.");
-  return {
-    name, bio:field(x.bio,260), mood:field(x.mood,64), genres:field(x.genres,100),
-    theme:choice(x.theme,palettes), font:choice(x.font,fonts), pattern:choice(x.pattern,patterns),
-    avatar:photo(x.avatar,110000), banner:photo(x.banner,240000), song:track?.href || "", songTitle:track ? field(x.songTitle ?? "", 120) : "",
-    now:field(x.now,160), books:picks(x.books), authors:picks(x.authors),
-    quotes:topFive(x.quotes).map(row => {
-      const q = record(row);
-      return { text:field(q.text,200), source:field(q.source,90) };
-    }).filter(q => q.text),
-    booksTitle:field(x.booksTitle,50)||blank.booksTitle, authorsTitle:field(x.authorsTitle,50)||blank.authorsTitle,
-    quotesTitle:field(x.quotesTitle,50)||blank.quotesTitle, extraTitle:field(x.extraTitle,50)||blank.extraTitle,
-    extras:topFive(x.extras).map(line => field(line,90)).filter(Boolean),
-  };
+export type ProfileIssue = { field: string; message: string };
+export class ProfileFieldError extends Error {
+  constructor(public field: string, message: string) { super(message); }
 }
-export function safeSettings(input: unknown): Settings {
+function checked<T>(key: string, label: string, run: () => T, fallback: T, issues?: ProfileIssue[]): T {
+  try { return run(); }
+  catch (error) {
+    const message = label + ": " + (error instanceof Error ? error.message : "Review this field.");
+    if (!issues) throw new ProfileFieldError(key, message);
+    issues.push({field:key, message});
+    return fallback;
+  }
+}
+// Explicit projection on both write and read. Never spread arbitrary account fields into public JSON.
+export function safeCard(input: unknown, issues?: ProfileIssue[]): Space {
   const x = record(input);
-  return { handle:safeHandle(x.handle), visibility:choice(x.visibility,["private","link","public"] as const), card:safeCard(x.card) };
+  const check = <T,>(key:string,label:string,run:()=>T,fallback:T) => checked(key,label,run,fallback,issues);
+  const text = (key:string,label:string,limit:number) => check(key,label,()=>field(x[key],limit),"");
+  const name = check("name","Profile name",()=>{
+    const value = field(x.name,40);
+    if (!value) throw Error("Enter a profile name.");
+    if (value.includes("@")) throw Error("Use a display name, not an email address.");
+    return value;
+  },"");
+  const bio=text("bio","About me",260), mood=text("mood","Reading mood",64), genres=text("genres","Favorite genres",100);
+  const theme=check("theme","Profile color",()=>choice(x.theme,palettes),blank.theme);
+  const font=check("font","Lettering",()=>choice(x.font,fonts),blank.font);
+  const pattern=check("pattern","Banner pattern",()=>choice(x.pattern,patterns),blank.pattern);
+  const avatar=check("avatar","Profile picture",()=>photo(x.avatar,110000),"");
+  const banner=check("banner","Custom banner",()=>photo(x.banner,240000),"");
+  const song=check("song","Profile song",()=>{
+    const value=field(x.song,1000), track=music(value);
+    if (value && !track) throw Error("Paste the share link for an individual Spotify track or Apple Music song, not an album or playlist.");
+    return track?.href || "";
+  },"");
+  const songTitle=song ? check("songTitle","Track name",()=>field(x.songTitle??"",120),"") : "";
+  const now=text("now","Currently reading",160);
+  const booksTitle=text("booksTitle","Top books section title",50)||blank.booksTitle;
+  const books=check("books","Top books",()=>picks(x.books),[] as string[]);
+  const authorsTitle=text("authorsTitle","Top authors section title",50)||blank.authorsTitle;
+  const authors=check("authors","Top authors",()=>picks(x.authors),[] as string[]);
+  const quotesTitle=text("quotesTitle","Quotes section title",50)||blank.quotesTitle;
+  const quotes=check("quotes","Funniest quotes",()=>topFive(x.quotes),[] as unknown[]).map((row,i)=>{
+    const q=check("quotes","Quote "+(i+1),()=>record(row),{} as Record<string,unknown>);
+    return {text:check("quotes."+i+".text","Quote "+(i+1),()=>field(q.text,200),""),source:check("quotes."+i+".source","Quote "+(i+1)+" book & author",()=>field(q.source,90),"")};
+  }).filter(q=>q.text);
+  const extraTitle=text("extraTitle","Your own Top 5 category",50)||blank.extraTitle;
+  const extras=check("extras","Your own Top 5",()=>topFive(x.extras),[] as unknown[]).map((line,i)=>check("extras."+i,"Top 5 entry "+(i+1),()=>field(line,90),"")).filter(Boolean);
+  return {name,bio,mood,genres,theme,font,pattern,avatar,banner,song,songTitle,now,books,authors,quotes,booksTitle,authorsTitle,quotesTitle,extraTitle,extras};
+}
+export function safeSettings(input: unknown, issues?: ProfileIssue[]): Settings {
+  const x = record(input);
+  const handle=checked("handle","Username",()=>safeHandle(x.handle),"",issues);
+  const card=safeCard(x.card,issues);
+  const visibility=checked("visibility","Profile visibility",()=>choice(x.visibility,["private","link","public"] as const),"private" as Mode,issues);
+  return {handle,visibility,card};
+}
+export function profileIssues(input: Settings): ProfileIssue[] {
+  const issues: ProfileIssue[]=[];
+  safeSettings(input,issues);
+  return issues;
 }
 // Shared app URLs must always point at the public production app. They
 // must never inherit a staging, preview, or embedded page's origin.
