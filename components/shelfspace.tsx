@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUp, Check, ChevronRight, Copy, Heart, Music2, Pencil, Plus, Share2, X } from "lucide-react";
 import { readerApi } from "@/lib/reader-api-client";
 import type { ReaderSession } from "@/lib/reader-auth";
-import { blank, palettes, patterns, fonts, music, linkFor, safeSettings, type Space, type Settings, type Owner, type Shared, type Mode } from "@/lib/shelfspace";
+import { blank, palettes, patterns, fonts, music, linkFor, safeSettings, profileIssues, ProfileFieldError, type ProfileIssue, type Space, type Settings, type Owner, type Shared, type Mode } from "@/lib/shelfspace";
 import { KinButton, ProfileKin } from "./shelf-social";
 import { ReadingGoals, SharedReadingGoals } from "./reading-goals";
 import "./shelfspace.css";
@@ -221,31 +221,71 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
   const [draft,update]=useState<Settings>(original||{handle:"",visibility:"private",card:blank});
   const [busy,setBusy]=useState(false);
   const [problem,show]=useState("");
+  const [issues,setIssues]=useState<ProfileIssue[]>([]);
+  const [focusKey,setFocusKey]=useState("");
+  const editor=useRef<HTMLDivElement>(null);
   const [rotate,rotateLink]=useState(false);
   const [preview,toggle]=useState(false);
   const c=draft.card;
-  function edit(changes:Partial<Space>) { update(d=>({...d,card:{...d.card,...changes}})); }
+  function clear(key:string) { setIssues(prev=>prev.filter(issue=>issue.field!==key && !issue.field.startsWith(key+"."))); }
+  function edit(changes:Partial<Space>, changedKey?:string) {
+    if(changedKey) clear(changedKey); else Object.keys(changes).forEach(clear);
+    update(d=>({...d,card:{...d.card,...changes}}));
+  }
+  function issueFor(key:string) { return issues.find(issue=>issue.field===key); }
+  function fieldAttrs(key:string) { return {"data-profile-field":key,"aria-invalid":Boolean(issueFor(key)),"aria-describedby":issueFor(key)?"ss-error-"+key:undefined}; }
+  function mark(key:string) { return issueFor(key)?<span className="ss-error-star" aria-hidden="true"> *</span>:null; }
+  function hint(key:string) { const issue=issueFor(key); return issue?<span className="ss-field-error" id={"ss-error-"+key}>{issue.message}</span>:null; }
+  function group(key:string,label:string,children:ReactNode) { if(!children && !issueFor(key)) return null; return <div {...fieldAttrs(key)} role="group" aria-label={label} tabIndex={-1}>{mark(key)}{hint(key)}{children}</div>; }
+  function report(next:ProfileIssue[]) { setIssues(next); show(""); toggle(false); setFocusKey(next[0]?.field||""); }
+  useEffect(()=>{
+    if (!focusKey || busy || preview) return;
+    const target=Array.from(editor.current?.querySelectorAll<HTMLElement>("[data-profile-field]")||[]).find(el=>el.dataset.profileField===focusKey);
+    if (target) {
+      for(let parent=target.parentElement;parent;parent=parent.parentElement) if(parent instanceof HTMLDetailsElement) parent.open=true;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:"center",behavior:"auto"});
+    }
+    setFocusKey("");
+  },[focusKey,busy,preview]);
   const books=catalog.books.map(b=>({id:b.id,label:b.title+" · "+b.author,picture:b.cover}));
   const authors=catalog.authors.map(a=>({id:a.id,label:a.name,picture:a.image}));
   function textField(key:"name"|"bio"|"mood"|"genres"|"song"|"booksTitle"|"quotesTitle"|"authorsTitle"|"extraTitle",label:string,max=50,placeholder="") {
-    const props={value:c[key],maxLength:max,placeholder,onChange:(e:{target:{value:string}})=>edit({[key]:e.target.value})};
-    return <label>{label}{key==="bio"?<textarea rows={3} {...props}/>:<input {...props}/>}</label>;
+    const props={...fieldAttrs(key),value:c[key],maxLength:max,placeholder,onChange:(e:{target:{value:string}})=>edit({[key]:e.target.value})};
+    return <label>{label}{mark(key)}{key==="bio"?<textarea rows={3} {...props}/>:<input {...props}/>} {hint(key)}</label>;
   }
   async function choose(file:File,key:"avatar"|"banner") {
     setBusy(true);show("");
     try {edit({[key]:await crop(file,key==="banner")});}
-    catch(e){show(errorText(e));}finally{setBusy(false);}
+    catch(e){report([{field:key,message:(key==="avatar"?"Profile picture: ":"Custom banner: ")+errorText(e)}]);}finally{setBusy(false);}
   }
   async function save() {
-    setBusy(true);show("");
+    show("");
+    const invalid=profileIssues(draft);
+    if(invalid.length){report(invalid);return;}
+    setIssues([]);setBusy(true);
     try {
       const settings=safeSettings(draft);
       const result=await readerApi<Owner>(api,session,"PUT",{...settings,revision:original?.revision??0,rotate});
       done(result);
-    } catch(e){show(errorText(e));}finally{setBusy(false);}
+    } catch(e){
+      if(e instanceof ProfileFieldError || (e instanceof Error && "field" in e && typeof e.field==="string")) report([{field:e.field as string,message:errorText(e)}]);
+      else show("Could not save your profile. "+errorText(e));
+    }finally{setBusy(false);}
   }
   const heading=preview?"Visitor preview":"Design My Shelf";
-  return <div className="ss-edit">
+  return <div className="ss-edit" ref={editor}>
+    <style>{`
+      .ss-edit .ss-error-star { color:#ff9b9b; font-weight:800; }
+      .ss-edit .ss-field-error { display:block;color:#ffb1b1;font-size:.82rem;font-weight:600;line-height:1.45;margin:.35rem 0 .2rem; }
+      .ss-edit input[aria-invalid="true"],.ss-edit textarea[aria-invalid="true"],.ss-edit select[aria-invalid="true"],.ss-edit [role="group"][aria-invalid="true"] { border:2px solid #ff9292!important; border-radius:.7rem; }
+      .ss-edit [role="group"][aria-invalid="true"] { padding:.45rem; }
+      .ss-edit [data-profile-field] { scroll-margin:6rem 0 11rem; }
+      .ss-edit .ss-error-summary { border:1px solid #ff9292; border-radius:.8rem; padding:.8rem; margin:.8rem 0; color:#ffb1b1; }
+      .ss-edit .ss-error-summary p { color:inherit;margin:0 0 .4rem;font-weight:700; }
+      .ss-edit .ss-error-summary ul { margin:0;padding-left:1.2rem; }
+      .ss-edit .ss-error-summary button { background:none; border:0; text-align:left; color:inherit; text-decoration:underline; padding:.35rem 0; font:inherit; cursor:pointer; }
+    `}</style>
     <h2>{heading}</h2>
     {preview && <p>Preview only. Links and shelf actions are disabled until you leave the editor.</p>}
     {preview && <SpaceCard catalog={catalog} profile={draft} preview/>}
@@ -253,7 +293,7 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
       <fieldset disabled={busy} hidden={preview}>
         <section className="ss-box">
           {textField("name","Profile name",40,"Your reader name")}
-          <label>Username<input autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={24} placeholder="yourhandle" value={draft.handle} onChange={e=>update({...draft,handle:e.target.value.replace(/^@/,"").toLowerCase()})}/></label>
+          <label>Username{mark("handle")}<input {...fieldAttrs("handle")} autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={24} placeholder="yourhandle" value={draft.handle} onChange={e=>{clear("handle");update(d=>({...d,handle:e.target.value.replace(/^@/,"").toLowerCase()}));}}/>{hint("handle")}</label>
           <small>3–24 letters, numbers or underscores. Your unique @username is case-insensitive, including private profiles. Your display name is separate.</small>
           {textField("bio","About me",260,"The kind of reader who…")}
           {textField("mood","Reading mood",64,"One more chapter")}
@@ -261,10 +301,10 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
         </section>
         <details open className="ss-box"><summary>Make it yours</summary>
           <div className="ss-caption">Profile color</div>
-          <div className="ss-swatches" role="group" aria-label="Profile color">{palettes.map(t=><button type="button" aria-pressed={c.theme===t} key={t} onClick={()=>edit({theme:t})}><i style={{background:accents[t]}}/>{t}</button>)}</div>
+          <div className="ss-swatches" role="group" aria-label="Profile color" tabIndex={-1} {...fieldAttrs("theme")}>{palettes.map(t=><button type="button" aria-pressed={c.theme===t} key={t} onClick={()=>edit({theme:t})}><i style={{background:accents[t]}}/>{t}</button>)}</div>{mark("theme")}{hint("theme")}
           <div className="ss-pair">
-            <label>Lettering<select value={c.font} onChange={e=>edit({font:e.target.value as Space["font"]})}>{fonts.map(f=><option key={f}>{f}</option>)}</select></label>
-            <label>Banner pattern<select value={c.pattern} onChange={e=>edit({pattern:e.target.value as Space["pattern"]})}>{patterns.map(p=><option key={p}>{p}</option>)}</select></label>
+            <label>Lettering{mark("font")}<select {...fieldAttrs("font")} value={c.font} onChange={e=>edit({font:e.target.value as Space["font"]})}>{fonts.map(f=><option key={f}>{f}</option>)}</select>{hint("font")}</label>
+            <label>Banner pattern{mark("pattern")}<select {...fieldAttrs("pattern")} value={c.pattern} onChange={e=>edit({pattern:e.target.value as Space["pattern"]})}>{patterns.map(p=><option key={p}>{p}</option>)}</select>{hint("pattern")}</label>
           </div>
           <div className="ss-card ss-appearance-preview" data-theme={c.theme} style={{"--ss-accent":accents[c.theme]} as CSSProperties}>
             <div className="ss-cover" data-pattern={c.pattern} aria-label={c.theme+" / "+c.pattern+" banner preview"}>
@@ -273,52 +313,53 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
           </div>
           {c.banner && <small>Your custom banner is displayed on your profile instead of the selected pattern. Remove it to use the pattern.</small>}
           {(["avatar","banner"] as const).map(k=><div key={k}>
-            <label>{k==="avatar"?"Profile picture":"Custom banner"}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{
+            <label>{k==="avatar"?"Profile picture":"Custom banner"}{mark(k)}<input {...fieldAttrs(k)} type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{
               const file=e.target.files?.[0]; if(file)void choose(file,k); e.target.value="";
-            }}/></label>
+            }}/>{hint(k)}</label>
             {c[k] && <div className="ss-line"><img src={c[k]} alt={k}/><button type="button" onClick={()=>edit({[k]:""})}>Remove {k}</button></div>}
           </div>)}
-          <label>Profile song · Spotify or Apple Music<input value={c.song} maxLength={1000} placeholder="Paste a song’s share link" onChange={e=>edit({song:e.target.value,...(music(e.target.value)?.href===music(c.song)?.href ? {} : {songTitle:""})})}/></label>
-        {c.song && <label>Track name<input value={c.songTitle||""} maxLength={120} placeholder="Song title · Artist" onChange={e=>edit({songTitle:e.target.value})}/></label>}
+          <label>Profile song · Spotify or Apple Music{mark("song")}<input {...fieldAttrs("song")} value={c.song} maxLength={1000} placeholder="Paste a song’s share link" onChange={e=>edit({song:e.target.value,...(music(e.target.value)?.href===music(c.song)?.href ? {} : {songTitle:""})})}/>{hint("song")}</label>
+        {c.song && <label>Track name{mark("songTitle")}<input {...fieldAttrs("songTitle")} value={c.songTitle||""} maxLength={120} placeholder="Song title · Artist" onChange={e=>edit({songTitle:e.target.value})}/>{hint("songTitle")}</label>}
           <small>Your track name appears under the spinning record. Visitors choose when to load the music player. No autoplay.</small>
         </details>
         <details className="ss-box"><summary>Currently reading & Top 5 books</summary>
-          <Picker title="Currently reading" options={books} chosen={c.now?[c.now]:[]} limit={1} change={ids=>edit({now:ids[0]||""})}/>
+          {group("now","Currently reading",<Picker title="Currently reading" options={books} chosen={c.now?[c.now]:[]} limit={1} change={ids=>edit({now:ids[0]||""})}/>)}
           {textField("booksTitle","Section title")}
-          <Picker title="Top books" options={books} chosen={c.books} change={ids=>edit({books:ids})}/>
+          {group("books","Top books",<Picker title="Top books" options={books} chosen={c.books} change={ids=>edit({books:ids})}/>)}
         </details>
         <details className="ss-box"><summary>Top 5 authors</summary>
           {textField("authorsTitle","Section title")}
-          <Picker title="Top authors" options={authors} chosen={c.authors} change={ids=>edit({authors:ids})}/>
+          {group("authors","Top authors",<Picker title="Top authors" options={authors} chosen={c.authors} change={ids=>edit({authors:ids})}/>)}
         </details>
-        <details className="ss-box"><summary>Funniest quotes</summary>
+        <details className="ss-box"><summary>Funniest quotes{mark("quotes")}</summary>{group("quotes","Funniest quotes",null)}
           {textField("quotesTitle","Section title")}
           {c.quotes.map((q,i)=>{
-            const change=(v:typeof q)=>edit({quotes:c.quotes.map((o,j)=>j===i?v:o)});
+            const change=(v:typeof q,key:"text"|"source")=>edit({quotes:c.quotes.map((o,j)=>j===i?v:o)},"quotes."+i+"."+key);
             return <div key={i} className="ss-entry">
-              <label>Quote {i+1}<textarea rows={2} value={q.text} maxLength={200} onChange={e=>change({...q,text:e.target.value})}/></label>
-              <label>Book & author<input value={q.source} maxLength={90} onChange={e=>change({...q,source:e.target.value})}/></label>
+              <label>Quote {i+1}{mark("quotes."+i+".text")}<textarea {...fieldAttrs("quotes."+i+".text")} rows={2} value={q.text} maxLength={200} onChange={e=>change({...q,text:e.target.value},"text")}/>{hint("quotes."+i+".text")}</label>
+              <label>Book & author{mark("quotes."+i+".source")}<input {...fieldAttrs("quotes."+i+".source")} value={q.source} maxLength={90} onChange={e=>change({...q,source:e.target.value},"source")}/>{hint("quotes."+i+".source")}</label>
               <button type="button" className="ss-btn" onClick={()=>edit({quotes:c.quotes.filter((_,j)=>i!==j)})}>Remove quote</button>
             </div>;
           })}
           {c.quotes.length<5 && <button type="button" className="ss-btn" onClick={()=>edit({quotes:[...c.quotes,{text:"",source:""}]})}>+ Add quote</button>}
         </details>
-        <details className="ss-box"><summary>Your own Top 5</summary>
+        <details className="ss-box"><summary>Your own Top 5{mark("extras")}</summary>{group("extras","Your own Top 5",null)}
           {textField("extraTitle","Category")}
-          {Array.from({length:5},(_,i)=><label key={i}>#{i+1}<input value={c.extras[i]||""} maxLength={90} onChange={e=>edit({extras:Array.from({length:5},(_,j)=>j===i?e.target.value:c.extras[j]||"")})}/></label>)}
+          {Array.from({length:5},(_,i)=><label key={i}>#{i+1}{mark("extras."+i)}<input {...fieldAttrs("extras."+i)} value={c.extras[i]||""} maxLength={90} onChange={e=>edit({extras:Array.from({length:5},(_,j)=>j===i?e.target.value:c.extras[j]||"")},"extras."+i)}/>{hint("extras."+i)}</label>)}
         </details>
       </fieldset>
       <fieldset className="ss-box" disabled={busy}>
-        <label>Who can see your profile?
-          <select value={draft.visibility} onChange={e=>update({...draft,visibility:e.target.value as Mode})}>
+        <label>Who can see your profile?{mark("visibility")}
+          <select {...fieldAttrs("visibility")} value={draft.visibility} onChange={e=>{clear("visibility");update(d=>({...d,visibility:e.target.value as Mode}));}}>
             {Object.entries(modes).map(([value,label])=><option key={value} value={value}>{label}</option>)}
-          </select>
+          </select>{hint("visibility")}
         </label>
         <p>{draft.visibility==="private"?"Only you and approved Krew. People must request access by exact username; changing from public requires existing Krew to request approval.":draft.visibility==="public"?
           "Anyone can view your profile by username and signed-in readers can add you as Krew instantly.": "Anyone with the link can view and forward it. Your handle alone won’t open it."}</p>
         {original?.visibility==="link" && draft.visibility==="link" && <label className="ss-check"><input type="checkbox" checked={rotate} onChange={e=>rotateLink(e.target.checked)}/> Replace my link and disable the old one on save</label>}
         <small>Your full shelf, account email and review history stay off this page. Only book and review counts are shown. Only include details and photos you want to share.</small>
       </fieldset>
+      {issues.length>0 && <div role="alert" className="ss-error-summary"><p>Review {issues.length===1?"the highlighted field":issues.length+" highlighted fields"} before saving.</p><ul>{issues.map(issue=><li key={issue.field}><button type="button" onClick={()=>{toggle(false);setFocusKey(issue.field);}}>{issue.message}</button></li>)}</ul></div>}
       {problem && <p role="alert">{problem}</p>}
       <div className="ss-actions">
         <button className="ss-btn" type="button" disabled={busy} onClick={cancel}>Cancel</button>
