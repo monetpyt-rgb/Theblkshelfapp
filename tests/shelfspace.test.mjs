@@ -116,3 +116,18 @@ test("Profile save errors identify the field, or explain a non-field failure",as
   assert.equal(tooLarge.status,413);
   assert.match((await tooLarge.json()).error,/smaller profile and banner pictures/);
 });
+
+test("Profile music is one compact inline player after the bio, with full-width names",()=>{
+  const source=read("components/shelfspace.tsx");
+  const song=source.slice(source.indexOf("function Song("),source.indexOf("export function SpaceCard"));
+  assert.match(song,/className="ss-music-strip"/);
+  assert.match(song,/height = track.service === "Spotify" \? 80 : 175/);
+  assert.match(song,/preview \? <div className="ss-music-preview"/);
+  assert.match(song,/loading="lazy"/);
+  assert.doesNotMatch(song,/setPlay|setSpin|aria-expanded|autoplay/);
+  assert.doesNotMatch(source,/ss-vinyl-/);
+  const card=source.slice(source.indexOf("export function SpaceCard"),source.indexOf("function Share("));
+  assert.ok(card.indexOf('className="ss-bio"') < card.indexOf("<Song key="));
+  assert.match(card,/className="ss-profile-identity"/);
+  assert.match(card,/--ss-name-factor/);
+});
