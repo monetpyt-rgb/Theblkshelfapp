@@ -20,16 +20,40 @@ const modes = { private:"Private", link:"Link only", public:"Public" };
 const errorText = (e:unknown) => e instanceof Error ? e.message : "Please try again.";
 const accents: Record<string, string> = { Espresso:"#f3c17c", Rosewood:"#ff9da7", Midnight:"#8ac6ff", Emerald:"#80dec6", Lavender:"#d6b1ff", "Blush":"#ffc6dc", "Hot Pink":"#ff72c8", "Cherry":"#ff8c91", "Plum":"#df9bff", "Royal Blue":"#a7b8ff", "Teal":"#8ce9e9", "Sage":"#d0edbb", "Terracotta":"#ffb18c", "Butter Yellow":"#ffe599", "Onyx":"#e7e4e3" };
 
-function Song({url}:{url:string}) {
+function Song({url,title}:{url:string;title?:string}) {
   const track = music(url);
   const [play,setPlay] = useState(false);
+  const [spin,setSpin] = useState(true);
   if (!track) return null;
-  return <div className="ss-song">
-    {!play ? <button type="button" onClick={()=>setPlay(true)}><Music2 size={19}/><span>My profile song<small>{track.service}</small></span><b>▶ Load player</b></button>
-      : <><iframe title={track.service+" song player"} height={track.service === "Spotify" ? 80 : 175}
-          referrerPolicy="no-referrer" src={track.embed} allow="encrypted-media; fullscreen; picture-in-picture" />
-        <a href={track.href} target="_blank" rel="noopener noreferrer">Listen on {track.service} ↗</a></>}
-  </div>;
+  const trackName = title?.trim() || "My profile song";
+  return <section className="ss-vinyl-song" aria-label="Profile song">
+    <style>{`
+      @keyframes ssVinylTurn { to { transform: rotate(360deg); } }
+      .ss-vinyl-song { display:grid; justify-items:center; gap:10px; margin:16px 0; padding:18px 12px; border:1px solid color-mix(in srgb,var(--ss-accent,#f3c17c) 32%,transparent); border-radius:18px; background:rgba(0,0,0,.16); text-align:center; }
+      .ss-vinyl-disc { width:clamp(112px,42vw,156px); aspect-ratio:1; border-radius:50%; position:relative; display:grid; place-items:center; overflow:hidden; border:2px solid #303030; background:repeating-radial-gradient(circle,#151515 0px,#222 1px,#0b0b0b 3px,#181818 4px); box-shadow:0 8px 20px #0008,inset 0 0 0 3px #080808; animation:ssVinylTurn 7s linear infinite; }
+      .ss-vinyl-disc::before { content:""; position:absolute; inset:0; border-radius:50%; background:conic-gradient(from 40deg,transparent 0deg,#fff2 25deg,transparent 70deg,transparent 180deg,#fff2 206deg,transparent 254deg); }
+      .ss-vinyl-label { z-index:1; width:36%; aspect-ratio:1; border-radius:50%; display:grid; place-items:center; color:#1a1410; background:var(--ss-accent,#f3c17c); border:1px solid #20150c; box-shadow:0 0 0 2px #101010; position:relative; }
+      .ss-vinyl-label::after { content:""; position:absolute; width:11%; aspect-ratio:1; border-radius:50%; background:#171717; box-shadow:0 0 0 1px #ffffff40; }
+      .ss-vinyl-label span { position:absolute; top:14%; font-size:9px; font-weight:800; letter-spacing:.08em; }
+      .ss-vinyl-label i { position:absolute; bottom:15%; width:42%; height:2px; border-radius:1px; background:currentColor; }
+      .ss-vinyl-meta { display:grid; gap:3px; max-width:100%; overflow-wrap:anywhere; }
+      .ss-vinyl-meta strong { font-size:1.05rem; }
+      .ss-vinyl-meta small { font-size:.82rem; }
+      .ss-vinyl-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; }
+      .ss-vinyl-song .ss-vinyl-control { min-height:44px; padding:8px 12px; border-radius:999px; font:inherit; color:inherit; background:transparent; border:1px solid currentColor; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:5px; cursor:pointer; }
+      .ss-vinyl-song .ss-vinyl-link { background:var(--ss-accent,#f3c17c); color:#1a1410; border-color:transparent; font-weight:700; }
+      .ss-vinyl-song iframe { width:100%; border:0; border-radius:12px; }
+      @media(prefers-reduced-motion:reduce) { .ss-vinyl-disc { animation:none!important; } .ss-vinyl-song .ss-vinyl-spin-control { display:none; } }
+    `}</style>
+    <div className="ss-vinyl-disc" aria-hidden="true" style={{animationPlayState:spin?"running":"paused"}}><div className="ss-vinyl-label"><span>BLK</span><i/></div></div>
+    <div className="ss-vinyl-meta"><strong>{trackName}</strong><small>{track.service}</small></div>
+    <div className="ss-vinyl-actions">
+      <button type="button" className="ss-vinyl-control ss-vinyl-spin-control" onClick={()=>setSpin(v=>!v)}>{spin?"Pause record":"Spin record"}</button>
+      <button type="button" className="ss-vinyl-control ss-vinyl-link" onClick={()=>setPlay(v=>!v)} aria-expanded={play}><Music2 size={16} aria-hidden="true"/>{play?"Hide player":"Load player"}</button>
+    </div>
+    {play && <iframe title={track.service+" song player"} height={track.service === "Spotify" ? 80 : 175} referrerPolicy="no-referrer" src={track.embed} allow="encrypted-media; fullscreen; picture-in-picture"/>}
+    <a className="ss-vinyl-control" href={track.href} target="_blank" rel="noopener noreferrer">Listen on {track.service} ↗</a>
+  </section>;
 }
 export function SpaceCard({profile,catalog,visitor=false,preview=false,common=[],kin}:{
   profile:Shared; catalog:Catalog; visitor?:boolean; preview?:boolean; common?:string[]; kin?:ReactNode;
@@ -61,7 +85,7 @@ export function SpaceCard({profile,catalog,visitor=false,preview=false,common=[]
       {kin}
       {c.bio && <p className="ss-bio">{c.bio}</p>}
       <div className="ss-tags">{c.genres.split(",").map(s=>s.trim()).filter(Boolean).slice(0,8).map((g,i)=><span key={i}>{g}</span>)}</div>
-      {c.song && <Song key={c.song} url={c.song}/>}
+      {c.song && <Song key={c.song} url={c.song} title={c.songTitle}/>}
       {now && <section className="ss-now"><button type="button" disabled={preview} onClick={()=>catalog.onBook(now.id)}>
         <img src={now.cover} alt=""/><span><small>Currently reading</small><strong>{now.title}</strong>{now.author}</span><ChevronRight size={18}/>
       </button>{save(now)}</section>}
@@ -245,8 +269,9 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
             }}/></label>
             {c[k] && <div className="ss-line"><img src={c[k]} alt={k}/><button type="button" onClick={()=>edit({[k]:""})}>Remove {k}</button></div>}
           </div>)}
-          {textField("song","Profile song · Spotify or Apple Music",1000,"Paste a song’s share link")}
-          <small>Visitors choose when to load the music player. No autoplay.</small>
+          <label>Profile song · Spotify or Apple Music<input value={c.song} maxLength={1000} placeholder="Paste a song’s share link" onChange={e=>edit({song:e.target.value,...(music(e.target.value)?.href===music(c.song)?.href ? {} : {songTitle:""})})}/></label>
+        {c.song && <label>Track name<input value={c.songTitle||""} maxLength={120} placeholder="Song title · Artist" onChange={e=>edit({songTitle:e.target.value})}/></label>}
+          <small>Your track name appears under the spinning record. Visitors choose when to load the music player. No autoplay.</small>
         </details>
         <details className="ss-box"><summary>Currently reading & Top 5 books</summary>
           <Picker title="Currently reading" options={books} chosen={c.now?[c.now]:[]} limit={1} change={ids=>edit({now:ids[0]||""})}/>
