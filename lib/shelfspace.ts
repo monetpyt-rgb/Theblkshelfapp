@@ -5,7 +5,7 @@ export type Mode = "private" | "link" | "public";
 export type Space = {
   name: string; bio: string; mood: string; genres: string;
   theme: typeof palettes[number]; font: typeof fonts[number]; pattern: typeof patterns[number];
-  avatar: string; banner: string; song: string; now: string; books: string[]; authors: string[];
+  avatar: string; banner: string; song: string; songTitle?: string; now: string; books: string[]; authors: string[];
   quotes: { text: string; source: string }[]; booksTitle: string; quotesTitle: string;
   authorsTitle: string; extraTitle: string; extras: string[];
 };
@@ -14,7 +14,7 @@ export type Owner = Settings & { token: string | null; revision: number };
 export type Shared = { handle: string; card: Space };
 export const blank: Space = {
   name:"", bio:"", mood:"", genres:"", theme:"Espresso", font:"Editorial", pattern:"Starry",
-  avatar:"", banner:"", song:"", now:"", books:[], authors:[], quotes:[], extras:[],
+  avatar:"", banner:"", song:"", songTitle:"", now:"", books:[], authors:[], quotes:[], extras:[],
   booksTitle:"My Top 5 books", authorsTitle:"My Top 5 authors", quotesTitle:"5 quotes that had me hollering",
   extraTitle:"My Top 5 book baes",
 };
@@ -80,7 +80,7 @@ export function safeCard(input: unknown): Space {
   return {
     name, bio:field(x.bio,260), mood:field(x.mood,64), genres:field(x.genres,100),
     theme:choice(x.theme,palettes), font:choice(x.font,fonts), pattern:choice(x.pattern,patterns),
-    avatar:photo(x.avatar,110000), banner:photo(x.banner,240000), song:track?.href || "",
+    avatar:photo(x.avatar,110000), banner:photo(x.banner,240000), song:track?.href || "", songTitle:track ? field(x.songTitle ?? "", 120) : "",
     now:field(x.now,160), books:picks(x.books), authors:picks(x.authors),
     quotes:topFive(x.quotes).map(row => {
       const q = record(row);
