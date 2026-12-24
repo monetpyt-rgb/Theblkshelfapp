@@ -73,7 +73,8 @@ export function safeHandle(input: unknown) {
 }
 export type ProfileIssue = { field: string; message: string };
 export class ProfileFieldError extends Error {
-  constructor(public field: string, message: string) { super(message); }
+  field: string;
+  constructor(field: string, message: string) { super(message); this.field=field; }
 }
 function checked<T>(key: string, label: string, run: () => T, fallback: T, issues?: ProfileIssue[]): T {
   try { return run(); }
