@@ -20,45 +20,15 @@ const modes = { private:"Private", link:"Link only", public:"Public" };
 const errorText = (e:unknown) => e instanceof Error ? e.message : "Please try again.";
 const accents: Record<string, string> = { Espresso:"#f3c17c", Rosewood:"#ff9da7", Midnight:"#8ac6ff", Emerald:"#80dec6", Lavender:"#d6b1ff", "Blush":"#ffc6dc", "Hot Pink":"#ff72c8", "Cherry":"#ff8c91", "Plum":"#df9bff", "Royal Blue":"#a7b8ff", "Teal":"#8ce9e9", "Sage":"#d0edbb", "Terracotta":"#ffb18c", "Butter Yellow":"#ffe599", "Onyx":"#e7e4e3" };
 
-function Song({url,title}:{url:string;title?:string}) {
+function Song({url,title,preview=false}:{url:string;title?:string;preview?:boolean}) {
   const track = music(url);
-  const [play,setPlay] = useState(false);
-  const [spin,setSpin] = useState(true);
   if (!track) return null;
-  const trackName = title?.trim() || "My profile song";
-  const disc = <span className="ss-vinyl-disc" aria-hidden="true" style={{animationPlayState:spin?"running":"paused"}}><span className="ss-vinyl-label"><span>BLK</span><i/></span></span>;
-  return <>
-    <style>{`
-      @keyframes ssVinylTurn { to { transform: rotate(360deg); } }
-      .ss-vinyl-header { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,108px); align-items:start; gap:8px 12px; }
-      .ss-vinyl-identity { min-width:0; overflow-wrap:anywhere; }
-      .ss-vinyl-song { display:flex; flex-direction:column; align-items:center; min-width:0; padding:10px 0 0; text-align:center; }
-      .ss-vinyl-disc { width:64px; aspect-ratio:1; border-radius:50%; position:relative; display:grid; place-items:center; overflow:hidden; border:1px solid #353535; background:repeating-radial-gradient(circle,#151515 0px,#222 1px,#0b0b0b 2px,#181818 3px); box-shadow:0 4px 10px #0008,inset 0 0 0 2px #080808; animation:ssVinylTurn 7s linear infinite; }
-      .ss-vinyl-disc::before { content:""; position:absolute; inset:0; border-radius:50%; background:conic-gradient(from 40deg,transparent 0deg,#fff2 25deg,transparent 70deg,transparent 180deg,#fff2 206deg,transparent 254deg); }
-      .ss-vinyl-label { z-index:1; width:38%; aspect-ratio:1; border-radius:50%; display:grid; place-items:center; color:#1a1410; background:var(--ss-accent,#f3c17c); border:1px solid #20150c; position:relative; }
-      .ss-vinyl-label::after { content:""; position:absolute; width:12%; aspect-ratio:1; border-radius:50%; background:#171717; }
-      .ss-vinyl-label span { position:absolute; top:11%; font:800 6px system-ui,sans-serif; letter-spacing:.025em; }
-      .ss-vinyl-label i { position:absolute; bottom:16%; width:44%; height:1px; border-radius:1px; background:currentColor; }
-      .ss .ss-vinyl-spin-control { position:relative; display:grid; place-items:center; min-width:64px; min-height:64px; border-radius:50%; }
-      .ss-vinyl-static { display:none; }
-      .ss-vinyl-spin-hint { position:absolute; right:-2px; bottom:-1px; width:17px; height:17px; background:var(--ss-accent,#f3c17c); color:#1a1410; border-radius:50%; border:1px solid var(--ss-base,#21140f); display:grid; place-items:center; font:800 10px/1 system-ui,sans-serif; }
-      .ss .ss-vinyl-title { display:flex; flex-direction:column; justify-content:center; align-items:center; gap:2px; min-height:44px; width:100%; padding:4px 2px; color:var(--ss-accent,#f3c17c); text-align:center; border-radius:6px; }
-      .ss-vinyl-title strong { font-size:.78rem; line-height:1.23; overflow-wrap:anywhere; max-width:100%; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-      .ss-vinyl-title small { font-size:.66rem; line-height:1.2; color:inherit; }
-      .ss-vinyl-expanded { grid-column:1/-1; display:grid; justify-items:center; gap:8px; padding:10px 0; width:100%; min-width:0; }
-      .ss-vinyl-expanded strong { overflow-wrap:anywhere; text-align:center; }
-      .ss-vinyl-expanded iframe { width:100%; border:0; border-radius:12px; }
-      .ss-vinyl-expanded a { display:inline-flex; align-items:center; gap:6px; min-height:44px; color:var(--ss-accent,#f3c17c); }
-      @media(max-width:350px) { .ss-vinyl-header { grid-template-columns:minmax(0,1fr) minmax(0,86px); gap:8px; } }
-      @media(prefers-reduced-motion:reduce) { .ss-vinyl-disc { animation:none!important; } .ss .ss-vinyl-spin-control { display:none; } .ss-vinyl-static { display:block; } }
-    `}</style>
-    <div className="ss-vinyl-song" role="group" aria-label="Profile song">
-      <button type="button" className="ss-vinyl-spin-control" onClick={()=>setSpin(v=>!v)} aria-label={spin?"Pause record animation":"Spin record animation"} title={spin?"Pause record":"Spin record"}>{disc}<span className="ss-vinyl-spin-hint" aria-hidden="true">{spin?"Ⅱ":"▶"}</span></button>
-      <span className="ss-vinyl-static">{disc}</span>
-      <button type="button" className="ss-vinyl-title" onClick={()=>setPlay(v=>!v)} aria-expanded={play} aria-label={(play?"Hide player for ":"Open player for ")+trackName} title={trackName}><strong>{trackName}</strong><small>{track.service} <span aria-hidden="true">{play?"▴":"▾"}</span></small></button>
-    </div>
-    {play && <div className="ss-vinyl-expanded" role="group" aria-label="Song player"><strong>{trackName}</strong><iframe title={track.service+" song player"} height={track.service === "Spotify" ? 80 : 175} referrerPolicy="no-referrer" src={track.embed} allow="encrypted-media; fullscreen; picture-in-picture"/><a href={track.href} target="_blank" rel="noopener noreferrer"><Music2 size={14} aria-hidden="true"/>Listen on {track.service} ↗</a></div>}
-  </>;
+  const trackName = title?.trim() || "Profile song";
+  const height = track.service === "Spotify" ? 80 : 175;
+  return <div className="ss-music-strip" role="group" aria-label={track.service+" profile song"}>
+    {preview ? <div className="ss-music-preview" style={{minHeight:height}}><Music2 size={22} aria-hidden="true"/><span><strong>{trackName}</strong><small>{track.service} · Player preview</small></span></div> :
+      <iframe title={track.service+" song player"} height={height} loading="lazy" referrerPolicy="no-referrer" src={track.embed} allow="encrypted-media; fullscreen; picture-in-picture"/>}
+  </div>;
 }
 export function SpaceCard({profile,catalog,visitor=false,preview=false,common=[],kin}:{
   profile:Shared; catalog:Catalog; visitor?:boolean; preview?:boolean; common?:string[]; kin?:ReactNode;
@@ -83,18 +53,29 @@ export function SpaceCard({profile,catalog,visitor=false,preview=false,common=[]
       {c.banner && <img alt="" src={c.banner}/>}
       <span className="ss-stamp">✦ &nbsp; THE BLK SHELF &nbsp; / &nbsp; MY SHELF</span>
     </div>
+    <style>{`
+      .ss-profile-identity { min-width:0; container-type:inline-size; }
+      .ss-profile-identity h2 { font-size:clamp(2rem,6vw,3rem); font-size:clamp(1.2rem,min(clamp(2rem,6vw,3rem),calc(100cqi / var(--ss-name-factor,8))),3rem); overflow-wrap:anywhere; word-break:normal; }
+      .ss-profile-identity .ss-handle { overflow-wrap:anywhere; word-break:normal; }
+      .ss-music-strip { width:100%; min-width:0; margin:.85rem 0 .15rem; }
+      .ss-music-strip iframe { display:block; width:100%; border:0; border-radius:12px; }
+      .ss-music-preview { display:flex; align-items:center; box-sizing:border-box; gap:.75rem; padding:.75rem; border-radius:12px; background:color-mix(in srgb,var(--ss-accent) 8%,var(--ss-base)); border:1px solid color-mix(in srgb,var(--ss-accent) 25%,transparent); }
+      .ss-music-preview > svg { flex:none; color:var(--ss-accent); }
+      .ss-music-preview > span { min-width:0; display:grid; gap:.2rem; }
+      .ss-music-preview strong { font-size:.9rem; overflow-wrap:anywhere; }
+      .ss-music-preview small { font-size:.78rem; color:var(--ss-accent); }
+      @media(max-width:360px) { .ss-music-strip { width:calc(100% + 1rem); margin-inline:-.5rem; } }
+    `}</style>
     <div className="ss-inner">
-      <div className={c.song && music(c.song)?"ss-vinyl-header":undefined}>
-        <div className="ss-vinyl-identity">
-          <div className="ss-avatar">{c.avatar ? <img alt="" src={c.avatar}/> : <span>{Array.from(c.name.trim()||"R")[0].toUpperCase()}</span>}</div>
-          {c.mood && <div className="ss-mood">✦ &nbsp;{c.mood}</div>}
-          <h2>{c.name||"Your name"}</h2><div className="ss-handle">@{handle||"yourhandle"}</div>
-        </div>
-        {c.song && <Song key={c.song} url={c.song} title={c.songTitle}/>}
+      <div className="ss-profile-identity">
+        <div className="ss-avatar">{c.avatar ? <img alt="" src={c.avatar}/> : <span>{Array.from(c.name.trim()||"R")[0].toUpperCase()}</span>}</div>
+        {c.mood && <div className="ss-mood">✦ &nbsp;{c.mood}</div>}
+        <h2 style={{"--ss-name-factor":Math.max(8,Array.from(c.name||"Your name").length*.67)} as CSSProperties}>{c.name||"Your name"}</h2><div className="ss-handle">@{handle||"yourhandle"}</div>
       </div>
       {kin}
       {c.bio && <p className="ss-bio">{c.bio}</p>}
       <div className="ss-tags">{c.genres.split(",").map(s=>s.trim()).filter(Boolean).slice(0,8).map((g,i)=><span key={i}>{g}</span>)}</div>
+      {c.song && <Song key={c.song} url={c.song} title={c.songTitle} preview={preview}/>}
       {now && <section className="ss-now"><button type="button" disabled={preview} onClick={()=>catalog.onBook(now.id)}>
         <img src={now.cover} alt=""/><span><small>Currently reading</small><strong>{now.title}</strong>{now.author}</span><ChevronRight size={18}/>
       </button>{save(now)}</section>}
@@ -319,8 +300,8 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
             {c[k] && <div className="ss-line"><img src={c[k]} alt={k}/><button type="button" onClick={()=>edit({[k]:""})}>Remove {k}</button></div>}
           </div>)}
           <label>Profile song · Spotify or Apple Music{mark("song")}<input {...fieldAttrs("song")} value={c.song} maxLength={1000} placeholder="Paste a song’s share link" onChange={e=>edit({song:e.target.value,...(music(e.target.value)?.href===music(c.song)?.href ? {} : {songTitle:""})})}/>{hint("song")}</label>
-        {c.song && <label>Track name{mark("songTitle")}<input {...fieldAttrs("songTitle")} value={c.songTitle||""} maxLength={120} placeholder="Song title · Artist" onChange={e=>edit({songTitle:e.target.value})}/>{hint("songTitle")}</label>}
-          <small>Your track name appears under the spinning record. Visitors choose when to load the music player. No autoplay.</small>
+        {c.song && <label>Track title & performer (optional){mark("songTitle")}<input {...fieldAttrs("songTitle")} value={c.songTitle||""} maxLength={120} placeholder="Song title · Artist" onChange={e=>edit({songTitle:e.target.value})}/>{hint("songTitle")}</label>}
+          <small>The compact player displays the selected song and its artist. Visitors choose when to play; no autoplay.</small>
         </details>
         <details className="ss-box"><summary>Currently reading & Top 5 books</summary>
           {group("now","Currently reading",<Picker title="Currently reading" options={books} chosen={c.now?[c.now]:[]} limit={1} change={ids=>edit({now:ids[0]||""})}/>)}
