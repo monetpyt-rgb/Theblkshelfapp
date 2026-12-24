@@ -524,8 +524,8 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   outline-offset: 3px;
   box-shadow: 0 0 0 2px #130e0b;
 }
-.blk-skip-link { position: fixed; z-index: 10000; top: max(12px, env(safe-area-inset-top)); left: 12px; transform: translateY(-200%); padding: .8rem 1rem; border-radius: .5rem; background: #f9da9f; color: #130e0b; font-weight: 700; }
-.blk-skip-link:focus { transform: none; }
+.blk-skip-link { position: fixed; z-index: 10000; top: max(12px, env(safe-area-inset-top)); left: 12px; opacity: 0; pointer-events: none; clip-path: inset(50%); padding: .8rem 1rem; border-radius: .5rem; background: #f9da9f; color: #130e0b; font-weight: 700; }
+.blk-skip-link:focus { opacity: 1; pointer-events: auto; clip-path: none; }
 #app-content { scroll-margin-top: 8rem; }
 #app-content:focus { outline: none; }
 .book-title-open { display: block; width: 100%; padding: 0; border: 0; background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; overflow-wrap: anywhere; }
