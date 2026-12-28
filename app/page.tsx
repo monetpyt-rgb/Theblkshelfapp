@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, BookOpen, CalendarDays, ChevronRight, Dices, ExternalLink, Eye, EyeOff, Heart, Home, LibraryBig, LoaderCircle, LockKeyhole, LogIn, LogOut, RefreshCw, Search, Share2, Sparkles, Star, UserRound, UsersRound, X } from "lucide-react";
+import { ArrowLeft, BookOpen, CalendarDays, ChevronDown, ChevronRight, Dices, ExternalLink, Eye, EyeOff, Heart, Home, LibraryBig, LoaderCircle, LockKeyhole, LogIn, LogOut, RefreshCw, Search, Share2, ShoppingBag, Sparkles, Star, UserRound, UsersRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -1196,14 +1196,19 @@ export default function BlkShelfApp() {
           </SheetHeader>
           <div className="detail-body">
             <button type="button" className="detail-author-button" onClick={()=>void shareBook(activeDetail)}><Share2 size={19} aria-hidden="true"/>Share book</button>
-            <button type="button" className={`detail-favorite ${favorites.includes(activeDetail.id) ? "is-saved" : ""}`} aria-pressed={favorites.includes(activeDetail.id)} onClick={() => quickSave(activeDetail)}><Heart size={19} fill={favorites.includes(activeDetail.id) ? "currentColor" : "none"} />{favorites.includes(activeDetail.id) ? "Favorited" : "Add to Favorites"}</button>
+            {detailLoading ? <p className="detail-purchase-status" role="status">Loading purchase links…</p> : activeDetail.links.length ? <details key={activeDetail.id} className="detail-purchase">
+              <summary className="detail-buy-trigger"><span><ShoppingBag size={19} aria-hidden="true" />Where to buy</span><ChevronDown className="detail-buy-chevron" size={18} aria-hidden="true" /></summary>
+              <div className="detail-purchase-options"><div className="buy-links">{activeDetail.links.map((link) => <a key={link.label} href={link.url} target="_blank" rel="noopener noreferrer">{link.label} <ExternalLink size={15} aria-hidden="true" /></a>)}</div><p className="affiliate-note">Some retailer links may be affiliate links.</p></div>
+            </details> : <p className="detail-purchase-status">Purchase links coming soon</p>}
             <div className="shelf-control"><label htmlFor="shelf-status">My Shelf</label><ShelfPicker title={activeDetail.title} status={shelf[activeDetail.id]} id="shelf-status" onChange={(value) => updateShelfStatus(activeDetail, value)} /></div>
             {activeDetail.authorId ? <button type="button" className="detail-author-button" onClick={() => { openEmbeddedPage(activeDetail.author, `/mirror/author.html?id=${encodeURIComponent(activeDetail.authorId)}&source=app`); }}>About the author: {activeDetail.author}</button> : null}
-            {activeDetail.authorId ? authorHeart(activeDetail.authorId, activeDetail.author) : null}
+            <div className="detail-favorite-actions" role="group" aria-label="Favorites">
+              <button type="button" className={`author-heart detail-book-heart ${favorites.includes(activeDetail.id) ? "is-saved" : ""}`} aria-pressed={favorites.includes(activeDetail.id)} aria-label={favorites.includes(activeDetail.id) ? `Remove ${activeDetail.title} from Favorites` : `Add ${activeDetail.title} to Favorites`} onClick={() => quickSave(activeDetail)}><Heart size={18} fill={favorites.includes(activeDetail.id) ? "currentColor" : "none"} aria-hidden="true" />{favorites.includes(activeDetail.id) ? "Book favorited" : "Favorite book"}</button>
+              {activeDetail.authorId ? authorHeart(activeDetail.authorId, activeDetail.author) : null}
+            </div>
             {detailLoading ? <div className="detail-loading"><Skeleton className="detail-line" /><Skeleton className="detail-line" /><Skeleton className="detail-line short" /></div> : <>
               {activeDetail.description ? <section className="detail-section"><h3>About this book</h3><p>{activeDetail.description}</p></section> : null}
               <section className="detail-section"><h3>Vibes & details</h3><div className="detail-tags">{[...activeDetail.vibes, ...activeDetail.subGenres, activeDetail.spice, activeDetail.ageRange, activeDetail.representation].filter(Boolean).map((tag) => <span key={tag}>{tag}</span>)}</div><dl className="detail-facts">{activeDetail.seriesName ? <><dt>Series</dt><dd>{activeDetail.seriesName}</dd></> : null}{activeDetail.formats ? <><dt>Formats</dt><dd>{activeDetail.formats}</dd></> : null}{activeDetail.pageCount ? <><dt>Length</dt><dd>{activeDetail.pageCount} pages</dd></> : null}</dl></section>
-              {activeDetail.links.length ? <section className="detail-section"><h3>Where to buy</h3><div className="buy-links">{activeDetail.links.map((link) => <a key={link.label} href={link.url} target="_blank" rel="noreferrer">{link.label} <ExternalLink size={15} /></a>)}</div><p className="affiliate-note">Some retailer links may be affiliate links.</p></section> : null}
             </>}
             <BookReviews key={`${activeDetail.id}-${readerSession?.user.id || "public"}`} bookId={activeDetail.id} session={readerSession} onLogin={() => openAuth("login")} onProfile={() => { setView("profile"); }} onReader={openReader} />
           </div>
