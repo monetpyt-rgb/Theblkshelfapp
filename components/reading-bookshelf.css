@@ -78,3 +78,12 @@
 .rb-root button:focus-visible,.rb-dialog button:focus-visible,.rb-dialog select:focus-visible{outline:3px solid #d28d39;outline-offset:2px}
 @media(max-width:360px){.rb-tabs button{font-size:.7rem;padding:.2rem .24rem}.rb-root .rb-subtle{padding:.3rem .6rem}.rb-switch button{padding:.3rem .65rem}.rb-case{padding-inline:5px;border-width:3px}}
 @media(prefers-reduced-motion:reduce){.rb-pet-sprite,.rb-pet-heart{animation:none}.rb-pet-heart{opacity:1}.rb-book{transition:none}}
+
+/* Reading List cards wrap within the available width instead of widening the page. */
+.rb-root{max-width:100%}
+.shelf-groups{width:100%;min-width:0;grid-template-columns:minmax(0,1fr)}
+.shelf-groups>section{min-width:0;max-width:100%}
+.shelf-groups .book-row{width:100%;min-width:0;max-width:100%;grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:repeat(auto-fill,minmax(min(100%,9.35rem),1fr));gap:1.25rem .75rem;overflow:visible;scroll-snap-type:none}
+.shelf-groups .book-card{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.shelf-groups .cover-shell{width:100%;aspect-ratio:2/3}
+.shelf-groups .card-shelf-control,.shelf-groups .shelf-picker{min-width:0;max-width:100%}
