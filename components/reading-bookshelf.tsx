@@ -1,5 +1,6 @@
 "use client";
 
+import {Share2} from "lucide-react";
 import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from "react";
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from "@/components/ui/dialog";
 import {readerApi} from "@/lib/reader-api-client";
@@ -7,7 +8,7 @@ import type {ReaderSession} from "@/lib/reader-auth";
 import {localDay} from "@/lib/reading-goals";
 import {modelFor,petAppearance,SHELFLING_CARE_CHANGED,type Shelfling,type ShelflingDashboard} from "@/lib/shelflings";
 import {shelfRpc} from "./shelflings";
-import {cleanShelfStyle,defaultShelfStyle,decorKinds,decorLimit,decorSprite,wallTexture,finishes,walls,trims,lightStyles,shelfLooks,applyShelfLook,shelfSections,orderBooks,moveBook,type ShelfSection,type ShelfStyle,type DecorKind} from "@/lib/reading-shelf-style";
+import {cleanShelfStyle,defaultShelfStyle,decorKinds,decorLimit,decorSprite,decorScale,lavenderGarlandSrc,shelfPetSprite,shelfPetScale,wallTexture,finishes,walls,trims,lightStyles,shelfLooks,applyShelfLook,shelfSections,orderBooks,moveBook,type ShelfSection,type ShelfStyle,type DecorKind} from "@/lib/reading-shelf-style";
 import "./reading-bookshelf.css";
 
 type Book={id:string;title:string;author:string;cover:string};
@@ -36,15 +37,18 @@ function Decor({kind}:{kind:DecorKind}) {
  const positionX=sprite.x*100/(sprite.atlasWidth-sprite.width);
  const positionY=sprite.y*100/(sprite.atlasHeight-sprite.height);
  const ratio=sprite.width/sprite.height;
- return <span className="rb-decor" role="img" aria-label={kind} style={{backgroundImage:`url("${sprite.src}")`,backgroundSize:`${sprite.atlasWidth*100/sprite.width}% ${sprite.atlasHeight*100/sprite.height}%`,backgroundPosition:`${positionX}% ${positionY}%`,aspectRatio:ratio,"--rb-decor-ratio":ratio,"--rb-decor-overhang":`${sprite.overhang*100/sprite.height}%`} as CSSProperties}/>;
+ return <span className="rb-decor" role="img" aria-label={kind} style={{backgroundImage:`url("${sprite.src}")`,backgroundSize:`${sprite.atlasWidth*100/sprite.width}% ${sprite.atlasHeight*100/sprite.height}%`,backgroundPosition:`${positionX}% ${positionY}%`,aspectRatio:ratio,"--rb-decor-ratio":ratio,"--rb-decor-scale":decorScale(kind),"--rb-decor-overhang":`${sprite.overhang*100/sprite.height}%`} as CSSProperties}/>;
 }
 function Pet({pet,clean=false}:{pet:Shelfling;clean?:boolean}) {
  const m=modelFor(pet.species),a=petAppearance(pet),[reaction,react]=useState(0);
  if(!m)return null;
- const sprite=<span className="rb-pet-sprite" style={{backgroundImage:"url('/shelfling-"+m.id+".webp')",backgroundSize:`500% ${m.rows*100}%`,backgroundPosition:`${a.modelStage*25}% ${m.rows>1?100*m.row/(m.rows-1):0}%`}}/>;
- return clean?<span className="rb-pet" role="img" aria-label={pet.name}>{sprite}</span>:<button className="rb-pet" type="button" aria-label={"Pet "+pet.name} title={"Pet "+pet.name} onClick={()=>react(v=>v+1)}>{sprite}{reaction>0&&<span key={reaction} className="rb-pet-heart" aria-hidden="true">♥</span>}<span className="rb-pet-name">{pet.name}</span></button>;
+ const art=shelfPetSprite(m,a.modelStage);if(!art)return null;
+ const ratio=art.width/art.height;
+ const vars={"--rb-pet-ratio":ratio,"--rb-pet-scale":shelfPetScale(a.modelStage,a.mini)} as CSSProperties;
+ const sprite=<span className="rb-pet-sprite" aria-hidden="true" style={{backgroundImage:`url("${art.src}")`,backgroundSize:`${art.atlasWidth*100/art.width}% ${art.atlasHeight*100/art.height}%`,backgroundPosition:`${art.x*100/(art.atlasWidth-art.width)}% ${art.y*100/(art.atlasHeight-art.height)}%`}}/>;
+ return clean?<span className="rb-pet" style={vars} role="img" aria-label={pet.name}>{sprite}</span>:<button className="rb-pet" style={vars} type="button" aria-label={"Pet "+pet.name} title={"Pet "+pet.name} onClick={()=>react(v=>v+1)}>{sprite}{reaction>0&&<span key={reaction} className="rb-pet-heart" aria-hidden="true">♥</span>}</button>;
 }
-function Scene({groups,style,pets,onBook,clean=false}:{groups:Group[];style:ShelfStyle;pets:Shelfling[];onBook:(book:Book)=>void;clean?:boolean}) {
+function Scene({groups,style,pets,onBook,onShareBook,clean=false}:{groups:Group[];style:ShelfStyle;pets:Shelfling[];onBook:(book:Book)=>void;onShareBook?:(book:Book)=>void;clean?:boolean}) {
  const palette=finishColors[style.finish];
  const vars={"--rb-wood":palette[0],"--rb-shadow":palette[1],"--rb-edge":palette[2],"--rb-wall":wallColors[style.wall]} as CSSProperties;
  return <div className="rb-case" data-wall={style.wall} data-finish={style.finish} data-trim={style.trim} data-lights={style.lightStyle} style={vars}>
@@ -54,7 +58,7 @@ function Scene({groups,style,pets,onBook,clean=false}:{groups:Group[];style:Shel
    return <section key={g.section} className="rb-room" aria-label={sectionLabel(g.section)}>
     <h3>{sectionLabel(g.section)} <span>{g.books.length}</span></h3>
     {(items.length?bookRows(items):[[]]).map((row,i)=><div className="rb-level" key={i}><div className="rb-row">
-     {!row.length?<p className="rb-empty">Your next favorite belongs here.</p>:row.map((item,j)=>item.kind==="book"?<button key={item.book.id} className="rb-book" type="button" tabIndex={clean?-1:0} disabled={clean} data-book-open={item.book.id} onClick={()=>onBook(item.book)} aria-label={"Open "+item.book.title+" by "+item.book.author} title={item.book.title+" · "+item.book.author}><img src={item.book.cover} alt={item.book.title} loading="lazy" onError={e=>{e.currentTarget.style.display="none";e.currentTarget.parentElement?.classList.add("rb-missing");}}/><span>{item.book.title}<small>{item.book.author}</small></span></button>:item.kind==="decor"?<div className="rb-prop" key={"decor"+j}><Decor kind={item.decor}/></div>:<div className="rb-prop" key={petKey(item.pet)}><Pet pet={item.pet} clean={clean}/></div>)}
+     {!row.length?<p className="rb-empty">Your next favorite belongs here.</p>:row.map((item,j)=>item.kind==="book"?<div className="rb-book-wrap" key={item.book.id}><button className="rb-book" type="button" tabIndex={clean?-1:0} disabled={clean} data-book-open={item.book.id} onClick={()=>onBook(item.book)} aria-label={"Open "+item.book.title+" by "+item.book.author} title={item.book.title+" · "+item.book.author}><img src={item.book.cover} alt={item.book.title} loading="lazy" onError={e=>{e.currentTarget.style.display="none";e.currentTarget.parentElement?.classList.add("rb-missing");}}/><span>{item.book.title}<small>{item.book.author}</small></span></button>{!clean&&onShareBook&&<button className="rb-book-share" type="button" aria-label={`Share ${item.book.title}`} title="Share book" onClick={()=>onShareBook(item.book)}><Share2 size={16} aria-hidden="true"/></button>}</div>:item.kind==="decor"?<div className="rb-prop" key={"decor"+j}><Decor kind={item.decor}/></div>:<div className="rb-prop" key={petKey(item.pet)}><Pet pet={item.pet} clean={clean}/></div>)}
     </div><div className="rb-board" role="presentation">{style.lights&&<div className="rb-lights" aria-hidden="true">{Array.from({length:10},(_,k)=><i key={k}/>)}</div>}</div></div>)}
    </section>;
   })}
@@ -118,7 +122,8 @@ async function shelfImage(groups:Group[],style:ShelfStyle,pets:Shelfling[]) {
  const content=groups.map(g=>({g,rows:bookRows(decorate(g,style,pets))}));
  const rowCount=content.reduce((sum,g)=>sum+Math.max(1,g.rows.length),0);
  if(rowCount>20)throw Error("This shelf is too tall for one picture. Choose a single category or use screenshot mode.");
- const canvas=document.createElement("canvas");canvas.width=960;canvas.height=124+(style.trim==="Classic"?0:70)+content.length*64+rowCount*350;
+ const trimHeight=style.trim==="Classic"?0:style.trim==="Lavender arch"?240:70;
+ const canvas=document.createElement("canvas");canvas.width=960;canvas.height=124+trimHeight+content.length*64+rowCount*350;
  const ctx=canvas.getContext("2d");if(!ctx)throw Error("Image export is unavailable on this device.");
  const wood=finishColors[style.finish];
  ctx.fillStyle=wood[1];ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -128,7 +133,14 @@ async function shelfImage(groups:Group[],style:ShelfStyle,pets:Shelfling[]) {
  const sprites=new Map(await Promise.all(spriteSources.map(async src=>[src,await loadImage(src)] as const)));
  const texture=wallTexture(style.wall),wallAtlas=texture?await loadImage(texture.src).catch(()=>null):null;
  let y=110;
- if(style.trim!=="Classic"){paintTrim(ctx,style,wood,20,y,920,60);y+=70;}
+ if(style.trim!=="Classic"){
+  if(style.trim==="Lavender arch"){
+   paintTrim(ctx,style,wood,36,y+9,888,92);
+   const garland=await loadImage(lavenderGarlandSrc);
+   ctx.drawImage(garland,20,y,920,trimHeight-10);
+  }else paintTrim(ctx,style,wood,20,y,920,60);
+  y+=trimHeight;
+ }
  for(const {g,rows} of content){
   ctx.fillStyle="#f6eadc";ctx.font="bold 28px Georgia";ctx.fillText(sectionLabel(g.section)+" · "+g.books.length,480,y+40);y+=64;
   for(const row of (rows.length?rows:[[]])){
@@ -137,8 +149,11 @@ async function shelfImage(groups:Group[],style:ShelfStyle,pets:Shelfling[]) {
    for(let i=0;i<row.length;i++){
     const item=row[i],x=58+i*286;
     if(item.kind==="book"){const img=await loadImage(item.book.cover);ctx.save();ctx.shadowColor="#0009";ctx.shadowBlur=11;ctx.shadowOffsetX=4;fit(ctx,img,x,y+20,248,290);ctx.restore();}
-    else if(item.kind==="decor"){const meta=decorSprite(item.decor),sprite=sprites.get(meta.src);if(sprite){const scale=Math.min(248/meta.width,260/meta.height),dw=meta.width*scale,dh=meta.height*scale;ctx.drawImage(sprite,meta.x,meta.y,meta.width,meta.height,x+(248-dw)/2,y+310-dh+meta.overhang*scale,dw,dh);}}
-    else if(item.kind==="pet"){const m=modelFor(item.pet.species),a=petAppearance(item.pet);if(m){const img=await loadImage("/shelfling-"+m.id+".webp");const sw=img.naturalWidth/5,sh=img.naturalHeight/m.rows;fit(ctx,img,x,y+65,248,245,a.modelStage*sw,m.row*sh,sw,sh);}}
+    else if(item.kind==="decor"){const meta=decorSprite(item.decor),sprite=sprites.get(meta.src);if(sprite){const scale=Math.min(248/meta.width,260/meta.height)*decorScale(item.decor),dw=meta.width*scale,dh=meta.height*scale;ctx.drawImage(sprite,meta.x,meta.y,meta.width,meta.height,x+(248-dw)/2,y+310-dh+meta.overhang*scale,dw,dh);}}
+    else if(item.kind==="pet"){
+     const m=modelFor(item.pet.species),a=petAppearance(item.pet),art=m?shelfPetSprite(m,a.modelStage):null;
+     if(art){const img=await loadImage(art.src),scale=Math.min(248/art.width,220/art.height)*shelfPetScale(a.modelStage,a.mini),dw=art.width*scale,dh=art.height*scale;ctx.drawImage(img,art.x,art.y,art.width,art.height,x+(248-dw)/2,y+310-dh,dw,dh);}
+    }
    }
    const board=ctx.createLinearGradient(0,y+310,0,y+350);board.addColorStop(0,wood[2]);board.addColorStop(.24,wood[0]);board.addColorStop(1,wood[1]);ctx.fillStyle=board;ctx.fillRect(20,y+310,920,40);
    if(["Gold inlay","Pearl ribbon","Antique brass","Brushed steel","Industrial rivets","Heritage frame"].includes(style.trim)){
@@ -154,7 +169,7 @@ async function shelfImage(groups:Group[],style:ShelfStyle,pets:Shelfling[]) {
  return new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error("Could not create your picture.")),"image/png"));
 }
 
-export function ReadingBookshelf({groups,session,onBook,ordinary,onDiscover}:{groups:Group[];session:ReaderSession|null;onBook:(book:Book)=>void;ordinary:ReactNode;onDiscover:()=>void}){
+export function ReadingBookshelf({groups,session,onBook,onShareBook,ordinary,onDiscover}:{groups:Group[];session:ReaderSession|null;onBook:(book:Book)=>void;onShareBook:(book:Book)=>void;ordinary:ReactNode;onDiscover:()=>void}){
  const key=storageKey(session?.user.id||"guest"),[style,setStyle]=useState<ShelfStyle>(defaultShelfStyle),[draft,setDraft]=useState<ShelfStyle>(defaultShelfStyle);
  const [ready,setReady]=useState(false),[editor,setEditor]=useState(false),[share,setShare]=useState(false),[tab,setTab]=useState("Finish"),[group,setGroup]=useState<ShelfSection>("Favorites"),[shareGroup,setShareGroup]=useState<ShelfSection|"all">("all");
  const [pets,setPets]=useState<Shelfling[]>([]),[petIssue,setPetIssue]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[exporting,setExporting]=useState(false);
@@ -205,7 +220,7 @@ export function ReadingBookshelf({groups,session,onBook,ordinary,onDiscover}:{gr
  return <div className="rb-root">
   <div className="rb-toolbar"><div className="rb-switch" role="group" aria-label="Reading shelf view"><button type="button" disabled={busy} aria-pressed={style.view==="shelf"} onClick={()=>void save({...style,view:"shelf"})}>Bookshelf</button><button type="button" disabled={busy} aria-pressed={style.view==="list"} onClick={()=>void save({...style,view:"list"})}>List</button></div><div className="rb-actions"><button type="button" className="rb-subtle" onClick={()=>{changed.current=true;setDraft(style);setEditor(true);setTab("Finish");}} disabled={busy}>Style shelf</button><button type="button" className="rb-subtle" onClick={()=>{setNotice("");setShare(true);}}>Share</button></div></div>
   {notice&&!share&&<p className="rb-notice" role="status">{notice}</p>}
-  {style.view==="list"?ordinary:<><Scene groups={displayGroups} style={style} pets={pets} onBook={onBook}/>{!groups.some(g=>g.books.length)&&<button className="rb-main" type="button" onClick={onDiscover}>Discover books</button>}</>}
+  {style.view==="list"?ordinary:<><Scene groups={displayGroups} style={style} pets={pets} onBook={onBook} onShareBook={onShareBook}/>{!groups.some(g=>g.books.length)&&<button className="rb-main" type="button" onClick={onDiscover}>Discover books</button>}</>}
   <Dialog open={editor} onOpenChange={open=>{if(!busy)setEditor(open);}}>
    <DialogContent className="rb-dialog">
     <DialogHeader><DialogTitle>Style Your Shelf</DialogTitle><DialogDescription>Make your reading corner yours. Mix and match every detail. Your books and reading statuses stay the same.</DialogDescription></DialogHeader>
