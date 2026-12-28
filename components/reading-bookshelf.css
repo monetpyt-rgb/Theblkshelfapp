@@ -87,3 +87,60 @@
 .shelf-groups .book-card{min-width:0;max-width:100%;overflow-wrap:anywhere}
 .shelf-groups .cover-shell{width:100%;aspect-ratio:2/3}
 .shelf-groups .card-shelf-control,.shelf-groups .shelf-picker{min-width:0;max-width:100%}
+
+/* Treasures: actual alpha bounds are cropped by the component. Align each visible base to the board. */
+.rb-row{padding-bottom:0}
+.rb-prop{display:flex;align-items:flex-end;justify-content:center;align-self:end;min-height:0;min-width:0}
+.rb-decor{background-repeat:no-repeat;height:auto;filter:drop-shadow(0 3px 3px #0007)}
+.rb-prop .rb-decor{width:min(100%,calc(var(--rb-decor-ratio,1) * clamp(95px,30vw,220px)));transform:translateY(var(--rb-decor-overhang,0%));margin-bottom:0;flex:none}
+.rb-prop .rb-pet{align-self:flex-end}
+.rb-decor-picker .rb-decor{height:auto;width:min(76px,calc(58px * var(--rb-decor-ratio,1)));max-width:100%;margin:auto;filter:drop-shadow(0 2px 2px #0002)}
+.rb-decor-picker button{min-height:88px;align-content:center;overflow-wrap:anywhere}
+.rb-decor-picker{max-width:100%}
+.rb-preview .rb-prop{width:100%;max-width:88px}
+.rb-preview .rb-prop .rb-decor{width:min(100%,calc(80px * var(--rb-decor-ratio,1)))}
+
+/* Each finish, wall, flourish and light can be independently selected. */
+.rb-case[data-wall="Rose floral"],.rb-wall-swatch[data-wall="Rose floral"]{--rb-texture-pos:0% 0%}
+.rb-case[data-wall="Lavender floral"],.rb-wall-swatch[data-wall="Lavender floral"]{--rb-texture-pos:100% 0%}
+.rb-case[data-wall="Amber weave"],.rb-wall-swatch[data-wall="Amber weave"]{--rb-texture-pos:0% 50%}
+.rb-case[data-wall="Tropical leaves"],.rb-wall-swatch[data-wall="Tropical leaves"]{--rb-texture-pos:100% 50%}
+.rb-case[data-wall="Starry sky"],.rb-wall-swatch[data-wall="Starry sky"]{--rb-texture-pos:0% 100%}
+.rb-case[data-wall="Natural linen"],.rb-wall-swatch[data-wall="Natural linen"]{--rb-texture-pos:100% 100%}
+.rb-case:is([data-wall="Rose floral"],[data-wall="Lavender floral"],[data-wall="Amber weave"],[data-wall="Tropical leaves"],[data-wall="Starry sky"],[data-wall="Natural linen"]) .rb-level{
+ background-image:linear-gradient(180deg,#0003,transparent 30%,#0000 65%,#0005),url("/reading-shelf-wallpapers.png");
+ background-repeat:no-repeat;background-size:100% 100%,200% 300%;background-position:center,var(--rb-texture-pos)
+}
+.rb-wall-swatch:is([data-wall="Rose floral"],[data-wall="Lavender floral"],[data-wall="Amber weave"],[data-wall="Tropical leaves"],[data-wall="Starry sky"],[data-wall="Natural linen"]){
+ background-image:url("/reading-shelf-wallpapers.png");background-repeat:no-repeat;background-size:200% 300%;background-position:var(--rb-texture-pos)
+}
+.rb-case[data-finish="Rose satin"],.rb-case[data-finish="Lilac"],.rb-case[data-finish="Emerald"],.rb-case[data-finish="Midnight plum"]{border-color:var(--rb-wood);box-shadow:inset 0 0 11px var(--rb-shadow),0 12px 25px #2b130c2e}
+.rb-case[data-finish="Honey oak"] .rb-board:before,.rb-case[data-finish="Ivory"] .rb-board:before{background:repeating-linear-gradient(1deg,transparent 0 2px,#fff2 3px,transparent 4px 6px,#0002 7px)}
+.rb-crown,.rb-trim-sample{display:block;position:relative;isolation:isolate;background:linear-gradient(180deg,var(--rb-edge),var(--rb-wood) 26%,var(--rb-shadow));border:2px solid var(--rb-edge);box-shadow:inset 0 -4px 0 var(--rb-shadow),0 3px 5px #0005;border-radius:16px 16px 5px 5px;overflow:hidden}
+.rb-crown{height:clamp(30px,8vw,56px);margin:0 -4px 9px}
+.rb-crown span,.rb-trim-sample span{position:absolute;display:block;inset:0;pointer-events:none}
+.rb-crown[data-trim="Pearl ribbon"],.rb-trim-sample[data-trim="Pearl ribbon"]{border-radius:25px 25px 6px 6px;background-image:radial-gradient(circle at 7px 7px,#fff3e4 0 2.5px,#b88979 3px,transparent 4px),linear-gradient(180deg,var(--rb-edge),var(--rb-wood) 26%,var(--rb-shadow));background-size:14px 14px,100% 100%;background-repeat:repeat-x,no-repeat}
+.rb-crown[data-trim="Pearl ribbon"] span,.rb-trim-sample[data-trim="Pearl ribbon"] span{inset:auto;top:50%;left:50%;width:clamp(27px,10vw,64px);aspect-ratio:1.145;height:auto;transform:translate(-50%,-50%);background-image:url("/reading-shelf-treasures.png");background-repeat:no-repeat;background-size:466.17% 533.62%;background-position:2.335% 5.496%}
+.rb-crown[data-trim="Lavender arch"],.rb-trim-sample[data-trim="Lavender arch"]{border-radius:50% 50% 7px 7px/68% 68% 7px 7px;background:linear-gradient(180deg,var(--rb-edge),var(--rb-wood) 33%,var(--rb-shadow))}
+.rb-crown[data-trim="Lavender arch"] span,.rb-trim-sample[data-trim="Lavender arch"] span{inset:4px 12%;border-top:2px solid var(--rb-edge);border-radius:50%}
+.rb-crown[data-trim="Rattan"],.rb-trim-sample[data-trim="Rattan"]{background:repeating-linear-gradient(45deg,transparent 0 5px,#f0d1a8 6px 7px,transparent 8px 12px),repeating-linear-gradient(-45deg,var(--rb-wood) 0 5px,#b88e64 6px 7px,var(--rb-wood) 8px 12px);border:5px solid var(--rb-wood);border-top-color:var(--rb-edge)}
+.rb-crown[data-trim="Gold inlay"],.rb-trim-sample[data-trim="Gold inlay"]{border:2px solid #e3c27e;border-radius:40% 40% 7px 7px/30% 30% 7px 7px}
+.rb-crown[data-trim="Gold inlay"] span,.rb-trim-sample[data-trim="Gold inlay"] span{inset:5px 9px;border:1px solid #d9ad62;border-radius:inherit}
+.rb-case[data-trim="Gold inlay"] .rb-board{border-top-color:#e3c27e}
+.rb-case[data-trim="Pearl ribbon"] .rb-board{border-top-color:#f9e8d9}
+.rb-crown[data-trim="Celestial"],.rb-trim-sample[data-trim="Celestial"]{border-radius:45% 45% 6px 6px/55% 55% 6px 6px; background-image:radial-gradient(circle at 10px 8px,#ffe8a3 0 1px,transparent 2px),radial-gradient(circle at 20px 18px,#fff6d0 0 1px,transparent 2px),linear-gradient(180deg,var(--rb-edge),var(--rb-wood),var(--rb-shadow));background-size:29px 31px,39px 37px,100% 100%;border-color:#d2ac78}
+.rb-crown[data-trim="Celestial"] span:after,.rb-trim-sample[data-trim="Celestial"] span:after{content:"";position:absolute;top:50%;left:50%;width:20px;height:20px;background:#f4d18b;clip-path:polygon(50% 0,59% 37%,100% 50%,59% 60%,50% 100%,40% 60%,0 50%,40% 37%);transform:translate(-50%,-50%)}
+.rb-crown[data-trim="Cottage curve"],.rb-trim-sample[data-trim="Cottage curve"]{border-radius:35% 35% 11px 11px/65% 65% 11px 11px}
+.rb-crown[data-trim="Cottage curve"] span,.rb-trim-sample[data-trim="Cottage curve"] span{inset:4px 10px;border:2px solid var(--rb-edge);border-radius:inherit}
+.rb-trim-sample{width:100%;height:45px}
+.rb-trim-sample[data-trim="Classic"]{border-radius:3px;height:24px;margin-top:10px}
+.rb-light-sample{display:block;width:100%;height:42px;background:#342820;border-radius:8px;position:relative}
+.rb-light-sample .rb-lights{inset:0 3px;height:32px}
+[data-lights="Pearl globes"] .rb-lights i{width:9px;height:9px;background:#fff6e5;box-shadow:0 0 3px 1px #fff2ce,0 0 8px 3px #fff6e580}
+[data-lights="Pink hearts"] .rb-lights i{width:11px;height:10px;background:#ffc2d7;border-radius:0;clip-path:polygon(50% 100%,5% 48%,0 26%,16% 5%,33% 4%,50% 21%,67% 4%,84% 5%,100% 26%,95% 48%);filter:drop-shadow(0 0 3px #ffb3d1);box-shadow:none}
+[data-lights="Golden stars"] .rb-lights i{width:12px;height:12px;background:#ffe0a0;border-radius:0;clip-path:polygon(50% 0,62% 35%,100% 40%,71% 63%,80% 100%,50% 78%,20% 100%,29% 63%,0 40%,38% 35%);filter:drop-shadow(0 0 3px #ffc763);box-shadow:none}
+.rb-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.rb-tabs button{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.rb-preview{max-height:min(210px,30dvh)}
+.rb-dialog>.rb-main{position:sticky;bottom:0;z-index:2;box-shadow:0 -6px 10px #f8efe1}
+@media(max-width:360px){.rb-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.rb-decor-picker button{font-size:.7rem}}
