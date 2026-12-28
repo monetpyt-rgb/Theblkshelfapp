@@ -148,7 +148,7 @@ export function ReadingBookshelf({groups,session,onBook,ordinary,onDiscover}:{gr
   {style.view==="list"?ordinary:<><Scene groups={displayGroups} style={style} pets={pets} onBook={onBook}/>{!groups.some(g=>g.books.length)&&<button className="rb-main" type="button" onClick={onDiscover}>Discover books</button>}</>}
   <Dialog open={editor} onOpenChange={open=>{if(!busy)setEditor(open);}}>
    <DialogContent className="rb-dialog">
-    <DialogHeader><DialogTitle>Style My Shelf</DialogTitle><DialogDescription>Make your reading corner yours. Your actual books and reading statuses stay the same.</DialogDescription></DialogHeader>
+    <DialogHeader><DialogTitle>Style Your Shelf</DialogTitle><DialogDescription>Make your reading corner yours. Your actual books and reading statuses stay the same.</DialogDescription></DialogHeader>
     <div className="rb-preview"><Scene groups={groups.filter(g=>g.section===group).map(g=>({...g,books:g.books.slice(0,3)}))} style={draft} pets={pets} onBook={()=>{}} clean/></div>
     <div className="rb-tabs" role="group" aria-label="Shelf customization">{["Finish","Wall","Decor","Shelfling","Layout"].map(t=><button type="button" key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</div>
     <div className="rb-editor-content">
