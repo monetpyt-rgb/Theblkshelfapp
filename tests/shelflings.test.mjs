@@ -290,3 +290,21 @@ test('notifications respect safe areas in both Sonner layouts; release requires 
  assert.match(source,/p_created_at:pet.created_at/);assert.match(source,/onClick=\{release\}/);
  assert.equal((source.match(/onRelease=\{releasePet\}/g)||[]).length,2);
 });
+
+test('feeding reminder buttons have readable text even when disabled or outside a themed shelf',()=>{
+ const css=readFileSync(new URL('../components/shelflings.css',import.meta.url),'utf8');
+ const rule=selector=>{
+   const start=css.indexOf(selector+'{');
+   assert.notEqual(start,-1,selector);
+   return Object.fromEntries(css.slice(start+selector.length+1,css.indexOf('}',start)).split(';').map(d=>d.split(':')));
+ };
+ const luminance=hex=>hex.slice(1).match(/../g).map(h=>parseInt(h,16)/255).map(c=>c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4).reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i],0);
+ const contrast=(a,b)=>(Math.max(luminance(a),luminance(b))+.05)/(Math.min(luminance(a),luminance(b))+.05);
+ assert.match(css,/background:var\(--sl-accent,#d9a45f\);color:#21160f/);
+ assert.equal(rule('.sl-reminder-options .sl-button')['min-height'],'44px');
+ for(const selector of ['.sl-reminder-options .sl-primary','.sl-reminder-options .sl-button:disabled']){
+   const {background,color,opacity}=rule(selector);
+   assert.equal(opacity,'1',selector);
+   assert.ok(contrast(background,color)>=4.5,selector);
+ }
+});
