@@ -15,6 +15,8 @@ import { ReaderProfile } from "@/components/reader-profile";
 import { ProfileSearch } from "@/components/shelf-social";
 import { handlePattern, PUBLIC_APP_ORIGIN } from "@/lib/shelfspace";
 import { MySpace, SharedSpace } from "@/components/shelfspace";
+import { ReadingBookshelf } from "@/components/reading-bookshelf";
+import { shelfSections } from "@/lib/reading-shelf-style";
 import { watchAppUpdates } from "@/lib/app-updates";
 import { readerApi } from "@/lib/reader-api-client";
 import { AuthorShelf, AuthorAccount } from "@/components/author-shelf";
@@ -1024,7 +1026,11 @@ export default function BlkShelfApp() {
         <div className="favorite-authors-list">{authorPreferences.authorIds.map((id) => { const author = authors.find((item) => item.id === id); return <div className="favorite-author-item" key={id}><button type="button" onClick={() => openEmbeddedPage(author?.name || "Favorite author", `/mirror/author.html?id=${encodeURIComponent(id)}&source=app`)}>{author?.name || "Favorite author"}</button>{authorHeart(id, author?.name || "this author")}</div>; })}</div>
         {!authorPreferences.authorIds.length ? <button type="button" className="author-heart" onClick={() => setView("authors")}>Find authors</button> : null}
       </section> : null}
-      {shelfBooks.length ? <div className="shelf-groups">{shelfCounts.map(({ status, count }) => count ? <section key={status}><SectionHeading title={status === "Finished" ? "Read" : status} /><div className="book-row">{shelfBooks.filter((book) => status === "Favorites" ? favorites.includes(book.id) : shelf[book.id] === status).map((book) => <BookCard key={book.id} book={book} status={shelf[book.id]} favorite={favorites.includes(book.id)} onStatusChange={updateShelfStatus} onOpen={openBook} onQuickSave={quickSave} />)}</div></section> : null)}</div> : <div className="empty-state shelf-empty"><LibraryBig size={34} /><h2>Your shelf is waiting.</h2><p>Favorite a book or choose a reading status to save it here.</p><button type="button" className="primary-button" onClick={() => openDiscover()}>Discover books</button></div>}
+      <ReadingBookshelf key={readerSession?.user.id||"guest"} session={readerSession}
+        groups={shelfSections.map(section=>({section,books:shelfBooks.filter(book=>section==="Favorites"?favorites.includes(book.id):shelf[book.id]===section)}))}
+        onBook={book=>{const item=books.find(b=>b.id===book.id);if(item)openBook(item);}}
+        onDiscover={()=>openDiscover()}
+        ordinary={shelfBooks.length ? <div className="shelf-groups">{shelfCounts.map(({ status, count }) => count ? <section key={status}><SectionHeading title={status === "Finished" ? "Read" : status} /><div className="book-row">{shelfBooks.filter((book) => status === "Favorites" ? favorites.includes(book.id) : shelf[book.id] === status).map((book) => <BookCard key={book.id} book={book} status={shelf[book.id]} favorite={favorites.includes(book.id)} onStatusChange={updateShelfStatus} onOpen={openBook} onQuickSave={quickSave} />)}</div></section> : null)}</div> : <div className="empty-state shelf-empty"><LibraryBig size={34} /><h2>Your shelf is waiting.</h2><p>Favorite a book or choose a reading status to save it here.</p><button type="button" className="primary-button" onClick={() => openDiscover()}>Discover books</button></div>}/>
     </section>;
   }
 
