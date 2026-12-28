@@ -144,3 +144,37 @@
 .rb-preview{max-height:min(210px,30dvh)}
 .rb-dialog>.rb-main{position:sticky;bottom:0;z-index:2;box-shadow:0 -6px 10px #f8efe1}
 @media(max-width:360px){.rb-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.rb-decor-picker button{font-size:.7rem}}
+
+/* Collector looks: independent materials and lighting, plus optional one-tap combinations. */
+.rb-look-heading{font-size:.86rem;font-weight:700;color:#573b29;margin:.1rem 0 -.2rem}
+.rb-look-picker{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rb-look-sample{position:relative;border:5px solid;border-radius:5px;height:49px;overflow:hidden}
+.rb-look-sample>span{position:absolute;height:5px;top:50%;left:0;right:0;box-shadow:0 3px 4px #0007}
+.rb-case[data-wall="Cognac leather"],.rb-wall-swatch[data-wall="Cognac leather"]{--rb-collector-texture-pos:0% 0%}
+.rb-case[data-wall="Slate concrete"],.rb-wall-swatch[data-wall="Slate concrete"]{--rb-collector-texture-pos:100% 0%}
+.rb-case[data-wall="Red brick"],.rb-wall-swatch[data-wall="Red brick"]{--rb-collector-texture-pos:0% 100%}
+.rb-case[data-wall="Sand linen"],.rb-wall-swatch[data-wall="Sand linen"]{--rb-collector-texture-pos:100% 100%}
+.rb-case:is([data-wall="Cognac leather"],[data-wall="Slate concrete"],[data-wall="Red brick"],[data-wall="Sand linen"]) .rb-level{
+ background-image:linear-gradient(180deg,#0004,transparent 30%,#0000 65%,#0005),url("/reading-shelf-collector-walls.png");
+ background-repeat:no-repeat;background-size:100% 100%,200% 200%;background-position:center,var(--rb-collector-texture-pos)
+}
+.rb-wall-swatch:is([data-wall="Cognac leather"],[data-wall="Slate concrete"],[data-wall="Red brick"],[data-wall="Sand linen"]){
+ background-image:url("/reading-shelf-collector-walls.png");background-size:200% 200%;background-repeat:no-repeat;background-position:var(--rb-collector-texture-pos)
+}
+.rb-case[data-finish="Graphite"] .rb-board:before{background:repeating-linear-gradient(0deg,#fff1 0 1px,transparent 1px 4px)}
+.rb-case[data-finish="Industrial oak"] .rb-board:before{background:repeating-linear-gradient(1deg,#0002 0 1px,transparent 1px 8px,#fff2 8px 9px)}
+.rb-crown:is([data-trim="Antique brass"],[data-trim="Brushed steel"],[data-trim="Industrial rivets"],[data-trim="Heritage frame"]),.rb-trim-sample:is([data-trim="Antique brass"],[data-trim="Brushed steel"],[data-trim="Industrial rivets"],[data-trim="Heritage frame"]){border-radius:3px;border-width:3px}
+.rb-crown[data-trim="Antique brass"],.rb-trim-sample[data-trim="Antique brass"]{border-color:#ab7847;box-shadow:inset 0 0 0 2px #cfa577,0 3px 5px #0007}
+.rb-case[data-trim="Antique brass"] .rb-board{border-top-color:#ab7847}
+.rb-crown[data-trim="Heritage frame"],.rb-trim-sample[data-trim="Heritage frame"]{border-color:#caa367}
+.rb-crown[data-trim="Heritage frame"] span,.rb-trim-sample[data-trim="Heritage frame"] span{inset:5px 8px;border:1px solid #caa367}
+.rb-case[data-trim="Heritage frame"] .rb-board{border-top-color:#caa367}
+.rb-crown[data-trim="Brushed steel"],.rb-trim-sample[data-trim="Brushed steel"]{border-color:#84919a;box-shadow:inset 0 0 0 2px #b8c2c8,0 3px 5px #0006}
+.rb-case[data-trim="Brushed steel"] .rb-board{border-top-color:#94a2aa}
+.rb-crown[data-trim="Industrial rivets"],.rb-trim-sample[data-trim="Industrial rivets"]{border-color:#717b82;background-image:radial-gradient(circle at 6px 6px,#d1d2d0 0 1px,#4d5255 2px,transparent 3px),linear-gradient(0deg,var(--rb-shadow),var(--rb-wood),var(--rb-edge));background-size:18px 18px,100% 100%;background-repeat:repeat-x,no-repeat}
+.rb-case[data-trim="Industrial rivets"] .rb-board{border-top-color:#717b82}
+[data-lights="Warm strip"] .rb-lights,[data-lights="Cool blue strip"] .rb-lights{--rb-strip:#ffe7b6;--rb-strip-glow:#ffbf6a}
+[data-lights="Cool blue strip"] .rb-lights{--rb-strip:#9bdfff;--rb-strip-glow:#49a9ff}
+[data-lights="Warm strip"] .rb-lights i,[data-lights="Cool blue strip"] .rb-lights i{display:none}
+[data-lights="Warm strip"] .rb-lights:before,[data-lights="Cool blue strip"] .rb-lights:before{left:4%;right:4%;height:3px;top:43%;background:var(--rb-strip);border-radius:4px;box-shadow:0 0 3px var(--rb-strip),0 0 9px 2px var(--rb-strip-glow);transform:none}
+[data-lights="Vintage amber"] .rb-lights i{width:6px;height:10px;background:#ffb15c;border-radius:3px;box-shadow:0 0 4px 1px #e08b43,0 0 9px 2px #ff983e80}

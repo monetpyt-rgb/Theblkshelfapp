@@ -7,7 +7,7 @@ import type {ReaderSession} from "@/lib/reader-auth";
 import {localDay} from "@/lib/reading-goals";
 import {modelFor,petAppearance,SHELFLING_CARE_CHANGED,type Shelfling,type ShelflingDashboard} from "@/lib/shelflings";
 import {shelfRpc} from "./shelflings";
-import {cleanShelfStyle,defaultShelfStyle,decorKinds,decorLimit,decorSprite,wallTexture,finishes,walls,trims,lightStyles,shelfSections,orderBooks,moveBook,type ShelfSection,type ShelfStyle,type DecorKind} from "@/lib/reading-shelf-style";
+import {cleanShelfStyle,defaultShelfStyle,decorKinds,decorLimit,decorSprite,wallTexture,finishes,walls,trims,lightStyles,shelfLooks,applyShelfLook,shelfSections,orderBooks,moveBook,type ShelfSection,type ShelfStyle,type DecorKind} from "@/lib/reading-shelf-style";
 import "./reading-bookshelf.css";
 
 type Book={id:string;title:string;author:string;cover:string};
@@ -16,8 +16,8 @@ type Item={kind:"book";book:Book}|{kind:"decor";decor:DecorKind}|{kind:"pet";pet
 const storageKey=(key:string)=>"blk-reading-shelf-style-v1:"+key;
 const petKey=(p:Shelfling)=>p.goal_kind+"|"+p.goal_period+"|"+p.created_at;
 const sectionLabel=(s:ShelfSection)=>s==="Finished"?"Read":s;
-const finishColors:Record<ShelfStyle["finish"],[string,string,string]>={"Walnut":["#825032","#3b2215","#b37b50"],"Espresso":["#4b3329","#211612","#805b45"],"White oak":["#cfa971","#735936","#f4dcb0"],"Blush":["#b37977","#73464b","#e8b5b1"],"Black":["#393634","#12100f","#71645b"],"Rose satin":["#c78791","#8d4c60","#f8c9ce"],"Lilac":["#a18aba","#5f4779","#d8c3e8"],"Honey oak":["#b87b3e","#69401e","#efc68b"],"Emerald":["#315845","#142d28","#67866b"],"Midnight plum":["#49334d","#221425","#87678c"],"Ivory":["#d8c4a7","#8b765f","#fff0d4"]};
-const wallColors:Record<ShelfStyle["wall"],string>={"Warm wood":"#5a3925",Cream:"#e4d3b6",Olive:"#626841",Botanical:"#6c7650",Midnight:"#252f41","Rose floral":"#d4a6a1","Lavender floral":"#aaa2c3","Amber weave":"#a77846","Tropical leaves":"#294e3c","Starry sky":"#211d37","Natural linen":"#d7c7ab"};
+const finishColors:Record<ShelfStyle["finish"],[string,string,string]>={"Walnut":["#825032","#3b2215","#b37b50"],"Espresso":["#4b3329","#211612","#805b45"],"White oak":["#cfa971","#735936","#f4dcb0"],"Blush":["#b37977","#73464b","#e8b5b1"],"Black":["#393634","#12100f","#71645b"],"Rose satin":["#c78791","#8d4c60","#f8c9ce"],"Lilac":["#a18aba","#5f4779","#d8c3e8"],"Honey oak":["#b87b3e","#69401e","#efc68b"],"Emerald":["#315845","#142d28","#67866b"],"Midnight plum":["#49334d","#221425","#87678c"],"Ivory":["#d8c4a7","#8b765f","#fff0d4"],"Cognac walnut":["#653720","#27150e","#b0784b"],"Graphite":["#303436","#101418","#727d85"],"Industrial oak":["#795039","#2c201a","#ac8056"],"Deep forest":["#253a2e","#14251b","#536e53"]};
+const wallColors:Record<ShelfStyle["wall"],string>={"Warm wood":"#5a3925",Cream:"#e4d3b6",Olive:"#626841",Botanical:"#6c7650",Midnight:"#252f41","Rose floral":"#d4a6a1","Lavender floral":"#aaa2c3","Amber weave":"#a77846","Tropical leaves":"#294e3c","Starry sky":"#211d37","Natural linen":"#d7c7ab","Cognac leather":"#855332","Slate concrete":"#283847","Red brick":"#80412f","Sand linen":"#d3b48a"};
 function bookRows(items:Item[]) {
  const rows:Item[][]=[];
  for(let i=0;i<items.length;i+=3)rows.push(items.slice(i,i+3));
@@ -91,15 +91,25 @@ function paintWall(ctx:CanvasRenderingContext2D,wall:ShelfStyle["wall"],x:number
 function paintTrim(ctx:CanvasRenderingContext2D,style:ShelfStyle,wood:[string,string,string],x:number,y:number,w:number,h:number) {
  ctx.save();const fill=ctx.createLinearGradient(0,y,0,y+h);fill.addColorStop(0,wood[2]);fill.addColorStop(.2,wood[0]);fill.addColorStop(1,wood[1]);ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(x,y,w,h,[24,24,8,8]);ctx.fill();
  ctx.strokeStyle=style.trim==="Gold inlay"||style.trim==="Celestial"?"#dbbb75":style.trim==="Pearl ribbon"?"#f6e8db":wood[2];ctx.lineWidth=4;ctx.stroke();
+ if(["Antique brass","Brushed steel","Industrial rivets","Heritage frame"].includes(style.trim)){
+  ctx.strokeStyle=style.trim==="Brushed steel"||style.trim==="Industrial rivets"?"#8e9aa1":style.trim==="Heritage frame"?"#caa367":"#ab7847";
+  ctx.lineWidth=5;ctx.strokeRect(x+3,y+3,w-6,h-6);
+  if(style.trim==="Heritage frame"){ctx.lineWidth=1.5;ctx.strokeRect(x+12,y+11,w-24,h-22);}
+  if(style.trim==="Industrial rivets"){ctx.fillStyle="#aeb3b5";for(const x2 of [x+16,x+w-16])for(const y2 of [y+15,y+h-15]){ctx.beginPath();ctx.arc(x2,y2,4,0,Math.PI*2);ctx.fill();}}
+ }
  if(style.trim==="Pearl ribbon"){ctx.fillStyle="#fff2df";for(let i=0;i<31;i++){ctx.beginPath();ctx.arc(x+15+i*(w-30)/30,y+12,3.5,0,Math.PI*2);ctx.fill();}}
  if(style.trim==="Rattan"){ctx.strokeStyle="#f3d0a0";ctx.lineWidth=2;for(let i=15;i<w-8;i+=19){ctx.beginPath();ctx.moveTo(x+i,y+9);ctx.lineTo(x+i+16,y+h-9);ctx.stroke();ctx.beginPath();ctx.moveTo(x+i+16,y+9);ctx.lineTo(x+i,y+h-9);ctx.stroke();}}
  if(style.trim==="Celestial"){for(let i=0;i<5;i++)paintLight(ctx,"Golden stars",x+w*(i+1)/6,y+h/2);}
  ctx.restore();
 }
+function paintStrip(ctx:CanvasRenderingContext2D,style:ShelfStyle["lightStyle"],x:number,y:number,w:number){
+ ctx.save();ctx.strokeStyle=style==="Cool blue strip"?"#9bdfff":"#ffe7b6";ctx.shadowColor=style==="Cool blue strip"?"#49a9ff":"#efb452";ctx.shadowBlur=18;ctx.lineWidth=5;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+w,y);ctx.stroke();ctx.restore();
+}
 function paintLight(ctx:CanvasRenderingContext2D,style:ShelfStyle["lightStyle"],x:number,y:number){
- ctx.save();ctx.translate(x,y);ctx.fillStyle=style==="Pink hearts"?"#ffc2d7":style==="Pearl globes"?"#fff6e5":"#ffe1a3";ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=13;ctx.beginPath();
+ ctx.save();ctx.translate(x,y);ctx.fillStyle=style==="Pink hearts"?"#ffc2d7":style==="Pearl globes"?"#fff6e5":style==="Vintage amber"?"#ffb15c":"#ffe1a3";ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=13;ctx.beginPath();
  if(style==="Golden stars"){for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=i%2?3:7;if(i===0)ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r);else ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r);}ctx.closePath();}
  else if(style==="Pink hearts"){ctx.moveTo(0,7);ctx.bezierCurveTo(-15,-2,-6,-11,0,-4);ctx.bezierCurveTo(6,-11,15,-2,0,7);}
+ else if(style==="Vintage amber")ctx.roundRect(-4,-7,8,14,3);
  else ctx.arc(0,0,style==="Pearl globes"?7:5,0,Math.PI*2);
  ctx.fill();ctx.restore();
 }
@@ -116,13 +126,13 @@ async function shelfImage(groups:Group[],style:ShelfStyle,pets:Shelfling[]) {
  ctx.font="19px system-ui";ctx.fillText("THE BLK SHELF",480,88);
  const spriteSources=[...new Set(style.decor.map(d=>decorSprite(d.kind).src))];
  const sprites=new Map(await Promise.all(spriteSources.map(async src=>[src,await loadImage(src)] as const)));
- const texture=wallTexture(style.wall),wallAtlas=texture?await loadImage("/reading-shelf-wallpapers.png").catch(()=>null):null;
+ const texture=wallTexture(style.wall),wallAtlas=texture?await loadImage(texture.src).catch(()=>null):null;
  let y=110;
  if(style.trim!=="Classic"){paintTrim(ctx,style,wood,20,y,920,60);y+=70;}
  for(const {g,rows} of content){
   ctx.fillStyle="#f6eadc";ctx.font="bold 28px Georgia";ctx.fillText(sectionLabel(g.section)+" · "+g.books.length,480,y+40);y+=64;
   for(const row of (rows.length?rows:[[]])){
-   if(wallAtlas&&texture){const sw=wallAtlas.naturalWidth/2,sh=wallAtlas.naturalHeight/3;ctx.drawImage(wallAtlas,texture.col*sw,texture.row*sh,sw,sh,28,y,904,310);}else paintWall(ctx,style.wall,28,y,904,310);
+   if(wallAtlas&&texture){const sw=wallAtlas.naturalWidth/texture.cols,sh=wallAtlas.naturalHeight/texture.rows;ctx.drawImage(wallAtlas,texture.col*sw,texture.row*sh,sw,sh,28,y,904,310);}else paintWall(ctx,style.wall,28,y,904,310);
    const shade=ctx.createLinearGradient(28,y,28,y+310);shade.addColorStop(0,"#0006");shade.addColorStop(.25,"#0000");shade.addColorStop(1,"#0004");ctx.fillStyle=shade;ctx.fillRect(28,y,904,310);
    for(let i=0;i<row.length;i++){
     const item=row[i],x=58+i*286;
@@ -131,8 +141,13 @@ async function shelfImage(groups:Group[],style:ShelfStyle,pets:Shelfling[]) {
     else if(item.kind==="pet"){const m=modelFor(item.pet.species),a=petAppearance(item.pet);if(m){const img=await loadImage("/shelfling-"+m.id+".webp");const sw=img.naturalWidth/5,sh=img.naturalHeight/m.rows;fit(ctx,img,x,y+65,248,245,a.modelStage*sw,m.row*sh,sw,sh);}}
    }
    const board=ctx.createLinearGradient(0,y+310,0,y+350);board.addColorStop(0,wood[2]);board.addColorStop(.24,wood[0]);board.addColorStop(1,wood[1]);ctx.fillStyle=board;ctx.fillRect(20,y+310,920,40);
-   if(style.trim==="Gold inlay"||style.trim==="Pearl ribbon"){ctx.fillStyle=style.trim==="Gold inlay"?"#d4b373":"#f9e7d8";ctx.fillRect(20,y+313,920,4);}
-   if(style.lights){for(let i=0;i<12;i++)paintLight(ctx,style.lightStyle,55+i*77,y+326+(i%2)*7);}
+   if(["Gold inlay","Pearl ribbon","Antique brass","Brushed steel","Industrial rivets","Heritage frame"].includes(style.trim)){
+    ctx.fillStyle=style.trim==="Pearl ribbon"?"#f9e7d8":style.trim==="Brushed steel"||style.trim==="Industrial rivets"?"#91a0a9":style.trim==="Antique brass"?"#ab7847":"#d4b373";ctx.fillRect(20,y+313,920,4);
+   }
+   if(style.lights){
+    if(style.lightStyle==="Warm strip"||style.lightStyle==="Cool blue strip")paintStrip(ctx,style.lightStyle,46,y+328,868);
+    else for(let i=0;i<12;i++)paintLight(ctx,style.lightStyle,55+i*77,y+326+(i%2)*7);
+   }
    y+=350;
   }
  }
@@ -198,7 +213,7 @@ export function ReadingBookshelf({groups,session,onBook,ordinary,onDiscover}:{gr
     <div className="rb-tabs" role="group" aria-label="Shelf customization">{["Finish","Wall","Trim","Lights","Decor","Shelfling","Layout"].map(t=><button type="button" key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</div>
     <div className="rb-editor-content">
      <label className="rb-select">Shelf section<select value={group} onChange={e=>setGroup(e.target.value as ShelfSection)}>{shelfSections.map(s=><option key={s} value={s}>{sectionLabel(s)}</option>)}</select></label>
-     {tab==="Finish"&&<div className="rb-swatches">{finishes.map(f=><button key={f} type="button" aria-pressed={draft.finish===f} onClick={()=>edit({finish:f})}><span className="rb-finish" style={{background:`linear-gradient(130deg,${finishColors[f][2]},${finishColors[f][0]},${finishColors[f][1]})`}}/>{f}</button>)}</div>}
+     {tab==="Finish"&&<><div className="rb-look-heading">Quick looks</div><div className="rb-swatches rb-look-picker">{shelfLooks.map(l=><button key={l.name} type="button" aria-pressed={draft.finish===l.finish&&draft.wall===l.wall&&draft.trim===l.trim&&draft.lightStyle===l.lightStyle&&draft.lights} onClick={()=>setDraft(d=>applyShelfLook(d,l))}><span className="rb-wall-swatch rb-look-sample" data-wall={l.wall} style={{backgroundColor:wallColors[l.wall],borderColor:finishColors[l.finish][0]}}><span style={{background:finishColors[l.finish][0]}}/></span>{l.name}</button>)}</div><div className="rb-look-heading">Choose a finish</div><div className="rb-swatches">{finishes.map(f=><button key={f} type="button" aria-pressed={draft.finish===f} onClick={()=>edit({finish:f})}><span className="rb-finish" style={{background:`linear-gradient(130deg,${finishColors[f][2]},${finishColors[f][0]},${finishColors[f][1]})`}}/>{f}</button>)}</div></>}
      {tab==="Wall"&&<div className="rb-swatches">{walls.map(w=><button key={w} type="button" aria-pressed={draft.wall===w} onClick={()=>edit({wall:w})}><span className="rb-wall-swatch" style={{backgroundColor:wallColors[w]}} data-wall={w}/>{w}</button>)}</div>}
      {tab==="Trim"&&<div className="rb-swatches rb-trim-picker">{trims.map(t=><button key={t} type="button" aria-pressed={draft.trim===t} onClick={()=>edit({trim:t})}><span className="rb-trim-sample" data-trim={t} style={{"--rb-wood":finishColors[draft.finish][0],"--rb-shadow":finishColors[draft.finish][1],"--rb-edge":finishColors[draft.finish][2]} as CSSProperties}><span/></span>{t}</button>)}</div>}
      {tab==="Lights"&&<><label className="rb-check"><input type="checkbox" checked={draft.lights} onChange={e=>edit({lights:e.target.checked})}/> Shelf lights</label><div className="rb-swatches rb-light-picker">{lightStyles.map(l=><button key={l} type="button" aria-pressed={draft.lightStyle===l&&draft.lights} onClick={()=>edit({lightStyle:l,lights:true})}><span className="rb-light-sample" data-lights={l}><span className="rb-lights" aria-hidden="true">{Array.from({length:5},(_,i)=><i key={i}/>)}</span></span>{l}</button>)}</div></>}
