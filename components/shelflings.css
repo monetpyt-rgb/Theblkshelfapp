@@ -12,7 +12,7 @@
 @media(min-width:720px){.sl-pick-grid,.sl-pet-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.sl-inline-form{grid-template-columns:minmax(0,1fr) auto;align-items:end}}
 .sl-section,.sl-gauge{--sl-accent:var(--author-accent,var(--ss-accent,#a8a354))}
 .sl-ring{background:conic-gradient(var(--sl-accent) var(--sl-percent),rgba(202,172,140,.20) 0)}
-.sl-button[aria-pressed=true],.sl-primary{background:var(--sl-accent);color:#21160f;font-weight:650}
+.sl-button[aria-pressed=true],.sl-primary{background:var(--sl-accent,#d9a45f);color:#21160f;font-weight:650}
 .sl-choice[aria-pressed=true]{border-color:var(--sl-accent)}
 .sl-pet progress{accent-color:var(--sl-accent)}
 .as-manager-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -75,6 +75,10 @@
 .sl-reminder-options label{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .sl-reminder-options input{background:#31251c;color:#f6e8ce;border:1px solid #a78d6b;border-radius:10px;min-height:44px;padding:8px;color-scheme:dark}
 .sl-reminder-options small{color:#d6c5af}
+/* Reminder controls also render outside the themed shelf; keep every label legible. */
+.sl-reminder-options .sl-button{min-height:44px}
+.sl-reminder-options .sl-primary{background:#d9a45f;color:#21160f;border-color:#d9a45f;opacity:1}
+.sl-reminder-options .sl-button:disabled{background:#4b3728;color:#f6e8ce;border-color:#af8c56;opacity:1;cursor:not-allowed}
 .sl-rest-day h4{margin:0;font-size:1rem}
 .sl-rest-day button{flex:none;min-height:44px}
 
