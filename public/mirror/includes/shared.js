@@ -270,6 +270,23 @@
     return control;
   }
 
+  function makeShareControl(bookId, detail = false) {
+    const control = document.createElement(detail ? "button" : "span");
+    if (detail) control.type = "button";
+    else { control.setAttribute("role", "button"); control.tabIndex = 0; }
+    control.className = detail ? "app-share-control app-share-detail" : "app-share-control";
+    control.dataset.shareId = bookId;
+    control.textContent = "Share book";
+    control.setAttribute("aria-label", "Share book");
+    const share = event => {
+      event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.();
+      window.parent.postMessage({ type: "blk-shelf-share-book", bookId: control.dataset.shareId }, window.location.origin);
+    };
+    control.addEventListener("click", share);
+    control.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") share(event); });
+    return control;
+  }
+
   function enhanceHost(host, bookId) {
     if (!bookId) return;
     const randomizerActions = host.id === "resultLink" && host.parentElement?.classList.contains("app-randomizer-actions") ? host.parentElement : null;
@@ -287,6 +304,7 @@
     host.classList.add("app-favorite-host");
     let favorite = Array.from(host.children).find(child => child.classList.contains("app-favorite-control"));
     let status = Array.from(host.children).find(child => child.classList.contains("app-shelf-control"));
+    let share = Array.from(host.children).find(child => child.classList.contains("app-share-control"));
     if (!favorite) {
       favorite = makeControl(bookId, Boolean(randomizerActions));
       if (randomizerActions) {
@@ -297,6 +315,8 @@
       host.appendChild(favorite);
     }
     if (!status) { status = makeShelfControl(bookId, Boolean(randomizerActions)); host.appendChild(status); }
+    if (!share) { share = makeShareControl(bookId, Boolean(randomizerActions));host.appendChild(share); }
+    if(share.dataset.shareId!==bookId)share.dataset.shareId=bookId;
     if (favorite.dataset.favoriteId !== bookId) { favorite.dataset.favoriteId = bookId; setControlState(favorite); }
     if (status.dataset.favoriteId !== bookId) { status.dataset.favoriteId = bookId; setShelfControlState(status); }
   }
@@ -329,6 +349,7 @@
       if (bookId && actions) {
         if (!actions.querySelector(".app-favorite-detail")) actions.prepend(makeControl(bookId, true));
         if (!actions.querySelector(".app-shelf-detail")) actions.prepend(makeShelfControl(bookId, true));
+        if (!actions.querySelector(".app-share-detail")) actions.appendChild(makeShareControl(bookId, true));
       }
       const bookMain = document.querySelector(".book-main");
       if (bookId && bookMain && !bookMain.querySelector(".app-book-reviews")) {
