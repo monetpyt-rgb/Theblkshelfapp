@@ -46,3 +46,30 @@ test("every decor crop has valid pixel bounds and every textured wall maps to a 
  assert.equal(new Set(textureWalls.map(w=>JSON.stringify(wallTexture(w)))).size,6);
  assert.equal(wallTexture("Warm wood"),null);
 });
+test("collector looks preserve books, placements, view, and pet and can be individually changed",async()=>{
+ const {shelfLooks,applyShelfLook,collectorDecor,collectorWalls,wallTexture,decorSprite}=await import("../lib/reading-shelf-style.ts");
+ const before=cleanShelfStyle({finish:"Rose satin",wall:"Rose floral",trim:"Pearl ribbon",lightStyle:"Pink hearts",lights:false,view:"list",decor:[{kind:"Teddy bear",section:"Favorites",side:"left"},{kind:"Chess pieces",section:"Reading",side:"right"}],order:{Favorites:["abc","def"]},pet:{key:"dog",section:"Reading",side:"right"}});
+ assert.equal(shelfLooks.length,4);
+ for(const look of shelfLooks){
+  const after=applyShelfLook(before,look);
+  assert.deepEqual(cleanShelfStyle(after),after);
+  for(const k of ["decor","order","pet","view"])assert.deepEqual(after[k],before[k]);
+  assert.equal(after.finish,look.finish);
+  assert.equal(after.wall,look.wall);
+  assert.equal(after.lightStyle,look.lightStyle);
+  assert.equal(after.lights,true);
+  assert.equal(cleanShelfStyle({...after,finish:"Blush",lightStyle:"Pink hearts"}).wall,look.wall);
+ }
+ assert.equal(collectorDecor.length,16);
+ const sprites=collectorDecor.map(d=>decorSprite(d));
+ assert.equal(new Set(sprites.map(s=>JSON.stringify(s))).size,16);
+ for(const sprite of sprites){assert.equal(sprite.src,"/reading-shelf-collectors.png");assert.equal(sprite.overhang,0);}
+ const textures=collectorWalls.map(w=>wallTexture(w));
+ assert.equal(new Set(textures.map(t=>JSON.stringify(t))).size,4);
+ for(const t of textures){assert.equal(t.src,"/reading-shelf-collector-walls.png");assert.equal(t.cols,2);assert.equal(t.rows,2);}
+ const {readFileSync}=await import("node:fs");
+ for(const file of ["reading-shelf-collectors.png","reading-shelf-collector-walls.png"]){
+  const png=readFileSync(new URL("../public/"+file,import.meta.url));
+  assert.equal(png.readUInt32BE(16),1254);assert.equal(png.readUInt32BE(20),1254);
+ }
+});
