@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, BookOpen, CalendarDays, ChevronRight, Dices, ExternalLink, Eye, EyeOff, Heart, Home, LibraryBig, LoaderCircle, LockKeyhole, LogIn, LogOut, RefreshCw, Search, Sparkles, Star, UserRound, UsersRound, X } from "lucide-react";
+import { ArrowLeft, BookOpen, CalendarDays, ChevronRight, Dices, ExternalLink, Eye, EyeOff, Heart, Home, LibraryBig, LoaderCircle, LockKeyhole, LogIn, LogOut, RefreshCw, Search, Share2, Sparkles, Star, UserRound, UsersRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -165,7 +165,7 @@ function connectReaderLinks(doc: Document, openPage: (title: string, url: string
   doc.addEventListener("click", event => {
     const target = event.target as Element | null;
     if (!target?.closest || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    if (target.closest("button, input, select, textarea, [data-favorite-id], [data-author-favorite-id]")) return;
+    if (target.closest("button, input, select, textarea, [data-favorite-id], [data-author-favorite-id], [data-share-id]")) return;
     const link = target.closest<HTMLAnchorElement>("a[href]");
     const card = target.closest<HTMLElement>("article.book[data-book-id],article.mini-book[data-book-id]");
     let url: URL;
@@ -304,6 +304,16 @@ function ShelfPicker({ title, status, onChange, id }: { title: string; status?: 
   return <Select value={status || "remove"} onValueChange={onChange}><SelectTrigger id={id} className="shelf-picker" data-saved={Boolean(status)} aria-label={`My Shelf selection for ${title}`}><LibraryBig className="shelf-picker-icon" size={17} /><SelectValue>{status === "Finished" ? "Read" : status || "Add to My Shelf"}</SelectValue></SelectTrigger><SelectContent className="shelf-picker-menu" position="popper"><SelectItem value="Want to Read">Want to Read</SelectItem><SelectItem value="Reading">Reading</SelectItem><SelectItem value="Finished">Read</SelectItem><SelectItem value="remove">{status ? "Remove from My Shelf" : "Not on My Shelf"}</SelectItem></SelectContent></Select>;
 }
 
+// A public catalog link contains only the book ID, never reader/shelf details.
+async function shareBook(book:{id:string;title?:string;author?:string}){
+ const url=PUBLIC_APP_ORIGIN+"/?bookId="+encodeURIComponent(book.id);
+ const title=book.title||"A book on The BLK Shelf";
+ const text=book.title?`${book.title}${book.author?" by "+book.author:""} · The BLK Shelf`:"Find this book on The BLK Shelf";
+ try{if(navigator.share){await navigator.share({title,text,url});return;}}catch(error){if(error instanceof Error&&error.name==="AbortError")return;}
+ try{await navigator.clipboard.writeText(url);toast.success("Book link copied! Send it to your Krew.");}
+ catch{window.prompt("Copy this book's public link:",url);}
+}
+
 function BookCard({ book, status, favorite, onOpen, onQuickSave, onStatusChange, rank }: {
   book: Book; status?: ShelfStatus; favorite?: boolean; onOpen: (book: Book) => void; onQuickSave: (book: Book) => void; onStatusChange: (book: Book, status: string) => void; rank?: number;
 }) {
@@ -314,7 +324,7 @@ function BookCard({ book, status, favorite, onOpen, onQuickSave, onStatusChange,
         <Heart size={16} fill={isFavorite ? "currentColor" : "none"} />
       </button>
       {rank ? <span className="rank-badge">#{rank}</span> : null}
-      <div className="cover-shell"><img src={book.cover} alt={`${book.title} cover`} loading="lazy" onError={(event) => { event.currentTarget.src = DEFAULT_COVER; }} /></div>
+      <div className="cover-shell"><img src={book.cover} alt={`${book.title} cover`} loading="lazy" onError={(event) => { event.currentTarget.src = DEFAULT_COVER; }} /><button type="button" className="book-share-control" aria-label={`Share ${book.title}`} title="Share book" onClick={event=>{event.stopPropagation();void shareBook(book);}}><Share2 size={17} aria-hidden="true"/></button></div>
       <div className="book-copy"><p className="book-genre">{book.genre}</p><h3><button type="button" className="book-title-open" data-book-open={book.id} style={{minHeight: 24}} aria-label={`${book.title} by ${book.author}, view book details`} onClick={event => { event.stopPropagation(); onOpen(book); }}>{book.title}</button></h3><p className="book-author">{book.author}</p></div>
       <div className="card-shelf-control" onClick={(event) => event.stopPropagation()}><ShelfPicker title={book.title} status={status} onChange={(value) => onStatusChange(book, value)} /></div>
     </article>
@@ -687,9 +697,10 @@ export default function BlkShelfApp() {
         if (authorId && authorId.length <= 160) void persistAuthorFavorite(authorId, !authorPreferences.authorIds.includes(authorId));
         return;
       }
-      if (!["blk-shelf-toggle-favorite", "blk-shelf-status", "blk-shelf-manage-book", "blk-shelf-open-reviews"].includes(event.data.type)) return;
+      if (!["blk-shelf-toggle-favorite", "blk-shelf-status", "blk-shelf-manage-book", "blk-shelf-open-reviews", "blk-shelf-share-book"].includes(event.data.type)) return;
       const bookId = typeof event.data.bookId === "string" ? event.data.bookId.trim() : "";
       if (!bookId || bookId.length > 160) return;
+      if (event.data.type === "blk-shelf-share-book") {void shareBook(books.find(book=>book.id===bookId)||{id:bookId});return;}
       if (event.data.type === "blk-shelf-open-reviews") { setReviewBookId(bookId); return; }
       if (event.data.type === "blk-shelf-manage-book") { setManageBookId(bookId); return; }
       if (event.data.type === "blk-shelf-toggle-favorite") void persistShelfAction({ bookId, favorite: !favorites.includes(bookId) });
@@ -698,7 +709,7 @@ export default function BlkShelfApp() {
     window.addEventListener("message", handleMirrorMessage);
     sendFavorites();
     return () => window.removeEventListener("message", handleMirrorMessage);
-  }, [shelf, favorites, readerSession, authorPreferences]);
+  }, [shelf, favorites, readerSession, authorPreferences, books]);
 
   const featuredAuthors = useMemo(() => {
     const byId = new Map(authors.map((author) => [author.id, author]));
@@ -1021,7 +1032,7 @@ export default function BlkShelfApp() {
         <SectionHeading eyebrow="Upcoming releases" title="New from your authors" />
         {authorLoadError ? <p role="status">Your author updates couldn't load. <button type="button" className="author-heart" onClick={() => setContentRevision((value) => value + 1)}>Try again</button></p> : authorReleases.length ? <div className="release-notice-grid">{authorReleases.map((book) => <article className="release-notice" key={book.id}>
           <button type="button" className="release-cover" onClick={() => openBook(book)} aria-label={`Open ${book.title}`}><img src={book.cover} alt="" onError={(event) => { event.currentTarget.src = DEFAULT_COVER; }} /></button>
-          <div className="release-notice-copy"><p className="eyebrow">Upcoming · {dateLabel(book.releaseDate)}</p><button type="button" className="release-title" onClick={() => openBook(book)}>{book.title}</button><p>by {book.author}</p><div className="release-actions"><button type="button" className="author-heart" onClick={() => updateShelfStatus(book, "Want to Read")}><LibraryBig size={16} />Add to Want to Read</button><button type="button" className="release-dismiss" disabled={authorBusy} onClick={() => void dismissRelease(book.id)}>Dismiss</button></div></div>
+          <div className="release-notice-copy"><p className="eyebrow">Upcoming · {dateLabel(book.releaseDate)}</p><button type="button" className="release-title" onClick={() => openBook(book)}>{book.title}</button><p>by {book.author}</p><div className="release-actions"><button type="button" className="author-heart" onClick={() => updateShelfStatus(book, "Want to Read")}><LibraryBig size={16} />Add to Want to Read</button><button type="button" className="author-heart" onClick={()=>void shareBook(book)}><Share2 size={16}/>Share book</button><button type="button" className="release-dismiss" disabled={authorBusy} onClick={() => void dismissRelease(book.id)}>Dismiss</button></div></div>
         </article>)}</div> : <p className="author-updates-empty">{authorPreferences.authorIds.length ? "You're caught up. Upcoming books will appear here as they're added to The BLK Shelf." : "Heart an author to see their upcoming books here. You choose which ones go on your shelf."}</p>}
         <div className="favorite-authors-list">{authorPreferences.authorIds.map((id) => { const author = authors.find((item) => item.id === id); return <div className="favorite-author-item" key={id}><button type="button" onClick={() => openEmbeddedPage(author?.name || "Favorite author", `/mirror/author.html?id=${encodeURIComponent(id)}&source=app`)}>{author?.name || "Favorite author"}</button>{authorHeart(id, author?.name || "this author")}</div>; })}</div>
         {!authorPreferences.authorIds.length ? <button type="button" className="author-heart" onClick={() => setView("authors")}>Find authors</button> : null}
@@ -1029,6 +1040,7 @@ export default function BlkShelfApp() {
       <ReadingBookshelf key={readerSession?.user.id||"guest"} session={readerSession}
         groups={shelfSections.map(section=>({section,books:shelfBooks.filter(book=>section==="Favorites"?favorites.includes(book.id):shelf[book.id]===section)}))}
         onBook={book=>{const item=books.find(b=>b.id===book.id);if(item)openBook(item);}}
+        onShareBook={book=>void shareBook(book)}
         onDiscover={()=>openDiscover()}
         ordinary={shelfBooks.length ? <div className="shelf-groups">{shelfCounts.map(({ status, count }) => count ? <section key={status}><SectionHeading title={status === "Finished" ? "Read" : status} /><div className="book-row">{shelfBooks.filter((book) => status === "Favorites" ? favorites.includes(book.id) : shelf[book.id] === status).map((book) => <BookCard key={book.id} book={book} status={shelf[book.id]} favorite={favorites.includes(book.id)} onStatusChange={updateShelfStatus} onOpen={openBook} onQuickSave={quickSave} />)}</div></section> : null)}</div> : <div className="empty-state shelf-empty"><LibraryBig size={34} /><h2>Your shelf is waiting.</h2><p>Favorite a book or choose a reading status to save it here.</p><button type="button" className="primary-button" onClick={() => openDiscover()}>Discover books</button></div>}/>
     </section>;
@@ -1176,6 +1188,7 @@ export default function BlkShelfApp() {
             <div className="detail-title-block"><p className="eyebrow">{activeDetail.genre}</p><SheetTitle>{activeDetail.title}</SheetTitle><SheetDescription>by {activeDetail.author}</SheetDescription>{activeDetail.releaseDate ? <p className="release-date">{dateLabel(activeDetail.releaseDate)}</p> : null}</div>
           </SheetHeader>
           <div className="detail-body">
+            <button type="button" className="detail-author-button" onClick={()=>void shareBook(activeDetail)}><Share2 size={19} aria-hidden="true"/>Share book</button>
             <button type="button" className={`detail-favorite ${favorites.includes(activeDetail.id) ? "is-saved" : ""}`} aria-pressed={favorites.includes(activeDetail.id)} onClick={() => quickSave(activeDetail)}><Heart size={19} fill={favorites.includes(activeDetail.id) ? "currentColor" : "none"} />{favorites.includes(activeDetail.id) ? "Favorited" : "Add to Favorites"}</button>
             <div className="shelf-control"><label htmlFor="shelf-status">My Shelf</label><ShelfPicker title={activeDetail.title} status={shelf[activeDetail.id]} id="shelf-status" onChange={(value) => updateShelfStatus(activeDetail, value)} /></div>
             {activeDetail.authorId ? <button type="button" className="detail-author-button" onClick={() => { openEmbeddedPage(activeDetail.author, `/mirror/author.html?id=${encodeURIComponent(activeDetail.authorId)}&source=app`); }}>About the author: {activeDetail.author}</button> : null}

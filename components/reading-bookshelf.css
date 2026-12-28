@@ -31,11 +31,11 @@
 .rb-lights i:nth-child(even){transform:translateY(7px)}
 .rb-prop{min-width:0;display:grid;place-items:end center;min-height:85px}
 .rb-decor{display:block;width:100%;max-width:100%;aspect-ratio:1;background-image:url("/reading-shelf-decor.png");background-size:500% auto;background-repeat:no-repeat;filter:drop-shadow(3px 4px 3px #0005)}
-.rb-pet{display:grid;place-items:center;position:relative;width:100%;max-width:150px;aspect-ratio:1;border:none;background:transparent;padding:0!important;text-align:center}
-.rb-pet-sprite{display:block;aspect-ratio:1;width:100%;border-radius:20%;background-repeat:no-repeat;filter:drop-shadow(0 3px 2px #0005);animation:rb-breathe 4s ease-in-out infinite;transform-origin:50% 88%}
+.rb-pet{display:block;position:relative;width:calc(min(100%,calc(var(--rb-pet-ratio,1) * clamp(76px,24vw,160px)),170px) * var(--rb-pet-scale,1));aspect-ratio:var(--rb-pet-ratio,1);min-height:0;border:none;background:transparent;padding:0!important;text-align:center;flex:none}
+.rb-prop .rb-pet{align-self:flex-end}
+.rb-pet-sprite{display:block;width:100%;height:100%;background-repeat:no-repeat;filter:drop-shadow(0 2px 2px #0006);animation:rb-breathe 4s ease-in-out infinite;transform-origin:50% 100%}
 .rb-pet-heart{position:absolute;top:10%;left:45%;font-size:2rem;color:#ffb6c9;animation:rb-love 1.4s both;pointer-events:none;text-shadow:0 1px 3px #0009}
-.rb-pet-name{position:absolute;bottom:1px;background:#3b2418dd;color:#fff4dc;border-radius:20px;padding:1px 6px;font-size:.64rem;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@keyframes rb-breathe{50%{transform:scale(1.025,1.04)}}
+@keyframes rb-breathe{50%{transform:scale(1.01,1.018)}}
 @keyframes rb-love{0%{opacity:0;transform:translateY(10px)}25%{opacity:1}75%{opacity:1}100%{opacity:0;transform:translateY(-28px)}}
 .rb-empty{grid-column:1/-1;text-align:center;margin:auto;padding:1rem;background:#201710ad;color:#fff7e7;border-radius:8px;font-size:.85rem}
 .rb-dialog{background:#f8efe1!important;color:#3c281d!important;max-width:min(94vw,560px)!important;max-height:88dvh;overflow:auto;padding:1.15rem!important;gap:.75rem!important;border:1px solid #b69c79!important}
@@ -92,13 +92,13 @@
 .rb-row{padding-bottom:0}
 .rb-prop{display:flex;align-items:flex-end;justify-content:center;align-self:end;min-height:0;min-width:0}
 .rb-decor{background-repeat:no-repeat;height:auto;filter:drop-shadow(0 3px 3px #0007)}
-.rb-prop .rb-decor{width:min(100%,calc(var(--rb-decor-ratio,1) * clamp(95px,30vw,220px)));transform:translateY(var(--rb-decor-overhang,0%));margin-bottom:0;flex:none}
+.rb-prop .rb-decor{width:calc(min(100%,calc(var(--rb-decor-ratio,1) * clamp(95px,30vw,220px))) * var(--rb-decor-scale,1));transform:translateY(var(--rb-decor-overhang,0%));margin-bottom:0;flex:none}
 .rb-prop .rb-pet{align-self:flex-end}
 .rb-decor-picker .rb-decor{height:auto;width:min(76px,calc(58px * var(--rb-decor-ratio,1)));max-width:100%;margin:auto;filter:drop-shadow(0 2px 2px #0002)}
 .rb-decor-picker button{min-height:88px;align-content:center;overflow-wrap:anywhere}
 .rb-decor-picker{max-width:100%}
 .rb-preview .rb-prop{width:100%;max-width:88px}
-.rb-preview .rb-prop .rb-decor{width:min(100%,calc(80px * var(--rb-decor-ratio,1)))}
+.rb-preview .rb-prop .rb-decor{width:calc(min(100%,calc(80px * var(--rb-decor-ratio,1))) * var(--rb-decor-scale,1))}
 
 /* Each finish, wall, flourish and light can be independently selected. */
 .rb-case[data-wall="Rose floral"],.rb-wall-swatch[data-wall="Rose floral"]{--rb-texture-pos:0% 0%}
@@ -121,8 +121,12 @@
 .rb-crown span,.rb-trim-sample span{position:absolute;display:block;inset:0;pointer-events:none}
 .rb-crown[data-trim="Pearl ribbon"],.rb-trim-sample[data-trim="Pearl ribbon"]{border-radius:25px 25px 6px 6px;background-image:radial-gradient(circle at 7px 7px,#fff3e4 0 2.5px,#b88979 3px,transparent 4px),linear-gradient(180deg,var(--rb-edge),var(--rb-wood) 26%,var(--rb-shadow));background-size:14px 14px,100% 100%;background-repeat:repeat-x,no-repeat}
 .rb-crown[data-trim="Pearl ribbon"] span,.rb-trim-sample[data-trim="Pearl ribbon"] span{inset:auto;top:50%;left:50%;width:clamp(27px,10vw,64px);aspect-ratio:1.145;height:auto;transform:translate(-50%,-50%);background-image:url("/reading-shelf-treasures.png");background-repeat:no-repeat;background-size:466.17% 533.62%;background-position:2.335% 5.496%}
-.rb-crown[data-trim="Lavender arch"],.rb-trim-sample[data-trim="Lavender arch"]{border-radius:50% 50% 7px 7px/68% 68% 7px 7px;background:linear-gradient(180deg,var(--rb-edge),var(--rb-wood) 33%,var(--rb-shadow))}
-.rb-crown[data-trim="Lavender arch"] span,.rb-trim-sample[data-trim="Lavender arch"] span{inset:4px 12%;border-top:2px solid var(--rb-edge);border-radius:50%}
+/* Reserve the full floral drop above the books so hanging sprigs never obscure covers. */
+.rb-crown[data-trim="Lavender arch"],.rb-trim-sample[data-trim="Lavender arch"]{border:0;background:none;box-shadow:none;border-radius:0;overflow:visible}
+.rb-crown[data-trim="Lavender arch"]{height:auto;aspect-ratio:4;min-height:48px;margin-bottom:6px}
+.rb-crown[data-trim="Lavender arch"]::before,.rb-trim-sample[data-trim="Lavender arch"]::before{content:"";position:absolute;inset:4% 2% 56%;border:2px solid var(--rb-edge);border-radius:50% 50% 7px 7px/68% 68% 7px 7px;background:linear-gradient(180deg,var(--rb-edge),var(--rb-wood) 33%,var(--rb-shadow));box-shadow:0 2px 5px #0005}
+.rb-crown[data-trim="Lavender arch"] span,.rb-trim-sample[data-trim="Lavender arch"] span{inset:0;background:url("/reading-shelf-lavender-garland.webp") center top/contain no-repeat;filter:drop-shadow(0 2px 2px #0005)}
+.rb-crown[data-trim="Lavender arch"] span{background-size:100% 100%}
 .rb-crown[data-trim="Rattan"],.rb-trim-sample[data-trim="Rattan"]{background:repeating-linear-gradient(45deg,transparent 0 5px,#f0d1a8 6px 7px,transparent 8px 12px),repeating-linear-gradient(-45deg,var(--rb-wood) 0 5px,#b88e64 6px 7px,var(--rb-wood) 8px 12px);border:5px solid var(--rb-wood);border-top-color:var(--rb-edge)}
 .rb-crown[data-trim="Gold inlay"],.rb-trim-sample[data-trim="Gold inlay"]{border:2px solid #e3c27e;border-radius:40% 40% 7px 7px/30% 30% 7px 7px}
 .rb-crown[data-trim="Gold inlay"] span,.rb-trim-sample[data-trim="Gold inlay"] span{inset:5px 9px;border:1px solid #d9ad62;border-radius:inherit}
@@ -178,3 +182,8 @@
 [data-lights="Warm strip"] .rb-lights i,[data-lights="Cool blue strip"] .rb-lights i{display:none}
 [data-lights="Warm strip"] .rb-lights:before,[data-lights="Cool blue strip"] .rb-lights:before{left:4%;right:4%;height:3px;top:43%;background:var(--rb-strip);border-radius:4px;box-shadow:0 0 3px var(--rb-strip),0 0 9px 2px var(--rb-strip-glow);transform:none}
 [data-lights="Vintage amber"] .rb-lights i{width:6px;height:10px;background:#ffb15c;border-radius:3px;box-shadow:0 0 4px 1px #e08b43,0 0 9px 2px #ff983e80}
+
+.rb-book-wrap{position:relative;min-width:0;align-self:end;width:100%}
+.rb-book-share{position:absolute;right:0;top:0;width:44px;height:44px;display:grid;place-items:center;border:0;background:transparent;color:#fff5e8;z-index:1;border-radius:50%;padding:0}
+.rb-book-share::before{content:"";position:absolute;inset:7px;border:1px solid #ffffff55;border-radius:50%;background:#20160ee6;z-index:-1}
+.rb-preview .rb-book-wrap{max-width:88px;margin:auto auto 0}

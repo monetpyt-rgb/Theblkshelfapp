@@ -84,6 +84,11 @@ export function decorSprite(kind:DecorKind) {
  const [x,y,width,height,overhang]=(original?originalBounds[i]:collector?collectorBounds[i-originalDecor.length-treasureDecor.length]:treasureBounds[i-originalDecor.length])??originalBounds[0];
  return {src:original?"/reading-shelf-decor.png":collector?"/reading-shelf-collectors.png":"/reading-shelf-treasures.png",atlasWidth:original?2172:collector?collectorAtlasSize:1254,atlasHeight:original?724:collector?collectorAtlasSize:1254,x,y,width,height,overhang};
 }
+// Relative linear scale on a shelf and on its shared image; the original crop stays intact.
+export function decorScale(kind:DecorKind):number {
+ return kind==="Candle"?0.52:kind==="Candle trio"?0.65:1;
+}
+export const lavenderGarlandSrc = "/reading-shelf-lavender-garland.webp";
 export const textureWalls = ["Rose floral","Lavender floral","Amber weave","Tropical leaves","Starry sky","Natural linen"] as const;
 export const collectorWalls = ["Cognac leather","Slate concrete","Red brick","Sand linen"] as const;
 export function wallTexture(wall:ShelfStyle["wall"]) {
@@ -92,3 +97,13 @@ export function wallTexture(wall:ShelfStyle["wall"]) {
  const collector=collectorWalls.indexOf(wall as typeof collectorWalls[number]);
  return collector<0?null:{src:"/reading-shelf-collector-walls.png",cols:2,rows:2,col:collector%2,row:Math.floor(collector/2)};
 }
+
+// Calibrated alpha crops for all ninety shelf-only growth stages and their beds or pads.
+type ShelfPetAtlas={width:number;height:number;bounds:readonly (readonly [number,number,number,number])[]};
+const shelfPetAtlases:Record<string,ShelfPetAtlas>={"classic":{"width":1402,"height":1122,"bounds":[[22,133,254,144],[297,75,261,202],[579,48,262,229],[861,20,248,256],[1130,11,251,265],[63,405,160,145],[353,370,158,181],[626,335,172,214],[890,306,192,242],[1137,302,252,246],[16,691,257,144],[296,636,254,199],[574,600,267,234],[861,582,244,252],[1125,569,262,264],[15,961,259,148],[294,921,261,188],[573,892,265,217],[857,864,249,245],[1125,851,267,258]]},"fantasy":{"width":1402,"height":1122,"bounds":[[17,62,230,203],[295,52,237,214],[578,63,226,201],[843,35,247,231],[1128,22,261,244],[12,340,247,205],[282,321,261,225],[570,317,242,229],[841,302,254,245],[1122,298,274,248],[18,613,231,199],[291,595,245,217],[569,593,239,218],[841,579,260,234],[1122,581,273,232],[13,910,244,185],[289,846,243,249],[564,842,243,253],[841,842,251,253],[1124,842,264,254]]},"yard":{"width":1402,"height":1122,"bounds":[[16,137,252,138],[295,61,238,214],[562,35,248,240],[841,15,260,260],[1125,18,266,257],[12,406,262,145],[295,331,246,220],[561,303,263,248],[841,300,269,251],[1125,305,267,245],[10,683,267,152],[289,608,254,227],[561,585,263,249],[841,576,273,258],[1122,579,274,253],[4,955,274,156],[292,886,252,225],[561,863,262,249],[841,854,272,257],[1122,859,278,252]]},"garage":{"width":1984,"height":793,"bounds":[[20,55,366,315],[417,59,364,310],[812,44,360,325],[1204,46,365,323],[1601,54,370,315],[19,474,368,259],[416,482,366,251],[810,495,364,238],[1202,503,369,230],[1599,501,375,232]]},"jungle":{"width":1402,"height":1122,"bounds":[[12,113,243,164],[296,70,234,207],[574,50,246,227],[849,46,243,231],[1131,25,259,252],[17,381,236,164],[293,353,244,192],[569,333,250,210],[846,329,259,213],[1125,315,265,228],[11,670,241,155],[294,626,237,198],[565,602,248,221],[846,590,257,230],[1128,591,264,229],[16,936,237,167],[298,882,230,221],[570,860,236,243],[844,855,245,248],[1125,853,263,250]]}};
+export function shelfPetSprite(model:{id:string;row:number},stage:number){
+ const atlas=shelfPetAtlases[model.id],crop=atlas?.bounds[model.row*5+stage];
+ if(!atlas||!crop||stage<0||stage>4||!Number.isInteger(stage))return null;
+ const [x,y,width,height]=crop;return {src:"/reading-shelf-pet-"+model.id+".webp",atlasWidth:atlas.width,atlasHeight:atlas.height,x,y,width,height};
+}
+export function shelfPetScale(stage:number,mini=false){return mini ? 0.7 : ([0.75,0.82,0.9,0.95,1][stage]??1);}
