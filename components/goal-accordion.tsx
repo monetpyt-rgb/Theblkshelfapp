@@ -12,11 +12,12 @@ type Props = {
   showLabel?: string;
   hideLabel?: string;
   bodyClassName?: string;
+  initialExpanded?: boolean;
 };
 
 /** Layout only: children remain mounted, even when the panel is collapsed. */
-export function GoalAccordion({label,heading,summary,children,showLabel="View Goals",hideLabel="Hide Goals",bodyClassName=""}:Props) {
-  const [expanded,setExpanded]=useState(false);
+export function GoalAccordion({label,heading,summary,children,showLabel="View Goals",hideLabel="Hide Goals",bodyClassName="",initialExpanded=false}:Props) {
+  const [expanded,setExpanded]=useState(initialExpanded);
   const contentId=useId();
   const action=expanded?hideLabel:showLabel;
   return <div className="ga-accordion">

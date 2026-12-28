@@ -187,3 +187,11 @@
 .rb-book-share{position:absolute;right:0;top:0;width:44px;height:44px;display:grid;place-items:center;border:0;background:transparent;color:#fff5e8;z-index:1;border-radius:50%;padding:0}
 .rb-book-share::before{content:"";position:absolute;inset:7px;border:1px solid #ffffff55;border-radius:50%;background:#20160ee6;z-index:-1}
 .rb-preview .rb-book-wrap{max-width:88px;margin:auto auto 0}
+
+/* Direct access to companion care from either list or bookshelf view. */
+.rb-shelfling-entry{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;width:100%;min-height:48px;border:1px solid #b99a66;border-radius:13px;padding:.65rem .85rem;margin-bottom:.85rem;background:#31241b;color:#f6e8ce;font:600 1rem Georgia,serif;text-align:left}
+.rb-shelfling-entry span{font:500 .76rem system-ui,sans-serif;color:#e6bd83}
+.rb-dialog.rb-care-dialog{background:#251a14!important;color:#f6e8ce!important}
+.rb-care-dialog [data-slot=dialog-description]{color:#d6c5af}
+.rb-care-dialog .sl-section{margin-top:0;background:transparent}
+.rb-care-dialog .sl-button:disabled{opacity:1;background:#4b3728;color:#f6e8ce;border-color:#af8c56}

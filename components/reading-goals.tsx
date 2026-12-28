@@ -94,7 +94,7 @@ export function ReadingGoals({session,books,saved}:{session:ReaderSession;books:
       <small>People who can open your shared profile will see only your goals, progress and most-read authors. Your individual reading dates and full reading list remain private. A private profile stays private.</small>
       <div className="ss-goal-actions"><button type="button" className="ss-btn" disabled={busy} onClick={()=>setDraft(null)}>Cancel</button><button type="submit" className="ss-btn ss-primary" disabled={busy}>{busy?"Saving…":"Save goals"}</button></div>
     </form>}
-    {summary&&<Shelflings key={session.user.id} session={session} revision={JSON.stringify([summary.goals,summary.monthlyBooks,summary.yearlyBooks,summary.monthlyAuthors,summary.yearlyAuthors])}/>}
+
     {summary&&<GoalOverview summary={summary} authorsReady={books.length>0||!data?.completions.length}/>}
     {summary&&<p className="ss-goal-note">New authors count when you finish your first known book by them. Books count when marked Read.</p>}
     {summary&&summary.undatedBooks>0&&<p className="ss-goal-note">{summary.undatedBooks} {summary.undatedBooks===1?"book needs":"books need"} a finish date to count toward time-based goals.</p>}
@@ -106,6 +106,7 @@ export function ReadingGoals({session,books,saved}:{session:ReaderSession;books:
       <div className="ss-goal-actions"><button type="button" className="ss-btn" disabled={busy} onClick={()=>setDateEditor(false)}>Cancel</button><button type="button" className="ss-btn" disabled={busy} onClick={e=>void saveDate(e,true)}>Clear date</button><button type="submit" className="ss-btn ss-primary" disabled={busy||!date}>{busy?"Saving…":"Save date"}</button></div>
     </form>}
     </GoalAccordion>
+    {summary&&<Shelflings key={session.user.id} session={session} revision={JSON.stringify([summary.goals,summary.monthlyBooks,summary.yearlyBooks,summary.monthlyAuthors,summary.yearlyAuthors])}/>}
   </section>;
 }
 

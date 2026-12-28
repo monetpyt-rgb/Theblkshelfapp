@@ -17,7 +17,7 @@
 .sl-pet progress{accent-color:var(--sl-accent)}
 .as-manager-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .as-manager-tabs button:last-child:nth-child(odd){grid-column:1/-1}
-@media(min-width:640px){.as-manager-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}.as-manager-tabs button:last-child:nth-child(odd){grid-column:auto}}
+@media(min-width:640px){.as-manager-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.as-manager-tabs button:last-child:nth-child(odd){grid-column:auto}}
 
 /* Compact, independently controlled goal panels; animate track size instead of
    fixed heights so every tracker, form and nested companion fits at any width. */
@@ -90,3 +90,7 @@
 .sl-release-dialog [data-slot="alert-dialog-cancel"],.sl-release-confirm{min-height:44px}
 .sl-release-confirm{background:#9c3c37;color:#fff5e9;border-color:#cc7b73;padding-inline:1rem}
 .sl-release-error{color:#ffc0b7;font-size:.88rem}
+
+.sl-adopt-note{padding:.65rem;border:1px solid #927550;border-radius:.8rem;margin:.65rem 0;color:inherit}.sl-adoption h4{margin:0;font-family:Georgia,serif}.sl-adopt-note p{margin:.2rem 0 .65rem}
+
+.sl-focused-pet{grid-template-columns:minmax(0,1fr);max-width:240px;margin-inline:auto}.sl-focused-pet .sl-pet{border-color:var(--sl-accent,#d9a45f)}

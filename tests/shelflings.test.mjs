@@ -288,7 +288,7 @@ test('notifications respect safe areas in both Sonner layouts; release requires 
  const source=readFileSync(new URL('../components/shelflings.tsx',import.meta.url),'utf8');
  assert.match(source,/AlertDialogTrigger asChild/);assert.match(source,/Release Shelfling/);assert.match(source,/Keep Shelfling/);assert.match(source,/Release permanently/);
  assert.match(source,/p_created_at:pet.created_at/);assert.match(source,/onClick=\{release\}/);
- assert.equal((source.match(/onRelease=\{releasePet\}/g)||[]).length,2);
+ assert.equal((source.match(/onRelease=\{releasePet\}/g)||[]).length,3);
 });
 
 test('feeding reminder buttons have readable text even when disabled or outside a themed shelf',()=>{
@@ -307,4 +307,26 @@ test('feeding reminder buttons have readable text even when disabled or outside 
    assert.equal(opacity,'1',selector);
    assert.ok(contrast(background,color)>=4.5,selector);
  }
+});
+
+test('Shelflings have direct reader care and adoption access and an author manager tab',()=>{
+ const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
+ const manager=read('components/author-shelf.tsx');
+ assert.match(manager,/\["appearance","Profile color"\],\["shelflings","Shelflings"\]/);
+ assert.match(manager,/section==="shelflings"&&<Shelflings[^>]*authorId=\{authorId\}[^>]*direct/);
+ const shelf=read('components/reading-bookshelf.tsx');
+ assert.match(shelf,/onCare=\{pet=>setCare\(\{pet:petKey\(pet\),adopt:false\}\)\}/);
+ assert.match(shelf,/onClick=\{\(\)=>\{if\(onCare\)onCare\(pet\)/);
+ assert.match(shelf,/direct initialAdoption=\{care.adopt\} preferredPet=\{care.pet\}/);
+ assert.match(shelf,/Meet your Shelfling/);
+ assert.match(shelf,/Visit Adoption Center/);
+ assert.match(read('app/page.tsx'),/onGoals=\{\(\)=>setView\("profile"\)\}/);
+ const goals=read('components/reading-goals.tsx');
+ assert.ok(goals.indexOf('<Shelflings')>goals.indexOf('</GoalAccordion>'));
+ const pets=read('components/shelflings.tsx');
+ assert.match(pets,/initialExpanded=\{direct\}/);
+ assert.match(pets,/open&&data&&<form className="sl-adoption"/);
+ assert.match(pets,/available.length>0&&<><label>Name your Shelfling/);
+ assert.match(pets,/focusedPet&&<div className="sl-pet-grid sl-focused-pet"/);
+ assert.match(pets,/p_author:authorId,p_day:day/);
 });

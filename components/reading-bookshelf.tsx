@@ -7,7 +7,7 @@ import {readerApi} from "@/lib/reader-api-client";
 import type {ReaderSession} from "@/lib/reader-auth";
 import {localDay} from "@/lib/reading-goals";
 import {modelFor,petAppearance,SHELFLING_CARE_CHANGED,type Shelfling,type ShelflingDashboard} from "@/lib/shelflings";
-import {shelfRpc} from "./shelflings";
+import {Shelflings,shelfRpc} from "./shelflings";
 import {cleanShelfStyle,defaultShelfStyle,decorKinds,decorLimit,decorSprite,decorScale,lavenderGarlandSrc,shelfPetSprite,shelfPetScale,wallTexture,finishes,walls,trims,lightStyles,shelfLooks,applyShelfLook,shelfSections,orderBooks,moveBook,type ShelfSection,type ShelfStyle,type DecorKind} from "@/lib/reading-shelf-style";
 import "./reading-bookshelf.css";
 
@@ -39,16 +39,16 @@ function Decor({kind}:{kind:DecorKind}) {
  const ratio=sprite.width/sprite.height;
  return <span className="rb-decor" role="img" aria-label={kind} style={{backgroundImage:`url("${sprite.src}")`,backgroundSize:`${sprite.atlasWidth*100/sprite.width}% ${sprite.atlasHeight*100/sprite.height}%`,backgroundPosition:`${positionX}% ${positionY}%`,aspectRatio:ratio,"--rb-decor-ratio":ratio,"--rb-decor-scale":decorScale(kind),"--rb-decor-overhang":`${sprite.overhang*100/sprite.height}%`} as CSSProperties}/>;
 }
-function Pet({pet,clean=false}:{pet:Shelfling;clean?:boolean}) {
+function Pet({pet,clean=false,onCare}:{pet:Shelfling;clean?:boolean;onCare?:(pet:Shelfling)=>void}) {
  const m=modelFor(pet.species),a=petAppearance(pet),[reaction,react]=useState(0);
  if(!m)return null;
  const art=shelfPetSprite(m,a.modelStage);if(!art)return null;
  const ratio=art.width/art.height;
  const vars={"--rb-pet-ratio":ratio,"--rb-pet-scale":shelfPetScale(a.modelStage,a.mini)} as CSSProperties;
  const sprite=<span className="rb-pet-sprite" aria-hidden="true" style={{backgroundImage:`url("${art.src}")`,backgroundSize:`${art.atlasWidth*100/art.width}% ${art.atlasHeight*100/art.height}%`,backgroundPosition:`${art.x*100/(art.atlasWidth-art.width)}% ${art.y*100/(art.atlasHeight-art.height)}%`}}/>;
- return clean?<span className="rb-pet" style={vars} role="img" aria-label={pet.name}>{sprite}</span>:<button className="rb-pet" style={vars} type="button" aria-label={"Pet "+pet.name} title={"Pet "+pet.name} onClick={()=>react(v=>v+1)}>{sprite}{reaction>0&&<span key={reaction} className="rb-pet-heart" aria-hidden="true">♥</span>}</button>;
+ return clean?<span className="rb-pet" style={vars} role="img" aria-label={pet.name}>{sprite}</span>:<button className="rb-pet" style={vars} type="button" aria-label={"Care for "+pet.name} title={"Care for "+pet.name} onClick={()=>{if(onCare)onCare(pet);else react(v=>v+1);}}>{sprite}{reaction>0&&<span key={reaction} className="rb-pet-heart" aria-hidden="true">♥</span>}</button>;
 }
-function Scene({groups,style,pets,onBook,onShareBook,clean=false}:{groups:Group[];style:ShelfStyle;pets:Shelfling[];onBook:(book:Book)=>void;onShareBook?:(book:Book)=>void;clean?:boolean}) {
+function Scene({groups,style,pets,onBook,onShareBook,onCare,clean=false}:{groups:Group[];style:ShelfStyle;pets:Shelfling[];onBook:(book:Book)=>void;onShareBook?:(book:Book)=>void;onCare?:(pet:Shelfling)=>void;clean?:boolean}) {
  const palette=finishColors[style.finish];
  const vars={"--rb-wood":palette[0],"--rb-shadow":palette[1],"--rb-edge":palette[2],"--rb-wall":wallColors[style.wall]} as CSSProperties;
  return <div className="rb-case" data-wall={style.wall} data-finish={style.finish} data-trim={style.trim} data-lights={style.lightStyle} style={vars}>
@@ -58,7 +58,7 @@ function Scene({groups,style,pets,onBook,onShareBook,clean=false}:{groups:Group[
    return <section key={g.section} className="rb-room" aria-label={sectionLabel(g.section)}>
     <h3>{sectionLabel(g.section)} <span>{g.books.length}</span></h3>
     {(items.length?bookRows(items):[[]]).map((row,i)=><div className="rb-level" key={i}><div className="rb-row">
-     {!row.length?<p className="rb-empty">Your next favorite belongs here.</p>:row.map((item,j)=>item.kind==="book"?<div className="rb-book-wrap" key={item.book.id}><button className="rb-book" type="button" tabIndex={clean?-1:0} disabled={clean} data-book-open={item.book.id} onClick={()=>onBook(item.book)} aria-label={"Open "+item.book.title+" by "+item.book.author} title={item.book.title+" · "+item.book.author}><img src={item.book.cover} alt={item.book.title} loading="lazy" onError={e=>{e.currentTarget.style.display="none";e.currentTarget.parentElement?.classList.add("rb-missing");}}/><span>{item.book.title}<small>{item.book.author}</small></span></button>{!clean&&onShareBook&&<button className="rb-book-share" type="button" aria-label={`Share ${item.book.title}`} title="Share book" onClick={()=>onShareBook(item.book)}><Share2 size={16} aria-hidden="true"/></button>}</div>:item.kind==="decor"?<div className="rb-prop" key={"decor"+j}><Decor kind={item.decor}/></div>:<div className="rb-prop" key={petKey(item.pet)}><Pet pet={item.pet} clean={clean}/></div>)}
+     {!row.length?<p className="rb-empty">Your next favorite belongs here.</p>:row.map((item,j)=>item.kind==="book"?<div className="rb-book-wrap" key={item.book.id}><button className="rb-book" type="button" tabIndex={clean?-1:0} disabled={clean} data-book-open={item.book.id} onClick={()=>onBook(item.book)} aria-label={"Open "+item.book.title+" by "+item.book.author} title={item.book.title+" · "+item.book.author}><img src={item.book.cover} alt={item.book.title} loading="lazy" onError={e=>{e.currentTarget.style.display="none";e.currentTarget.parentElement?.classList.add("rb-missing");}}/><span>{item.book.title}<small>{item.book.author}</small></span></button>{!clean&&onShareBook&&<button className="rb-book-share" type="button" aria-label={`Share ${item.book.title}`} title="Share book" onClick={()=>onShareBook(item.book)}><Share2 size={16} aria-hidden="true"/></button>}</div>:item.kind==="decor"?<div className="rb-prop" key={"decor"+j}><Decor kind={item.decor}/></div>:<div className="rb-prop" key={petKey(item.pet)}><Pet pet={item.pet} clean={clean} onCare={onCare}/></div>)}
     </div><div className="rb-board" role="presentation">{style.lights&&<div className="rb-lights" aria-hidden="true">{Array.from({length:10},(_,k)=><i key={k}/>)}</div>}</div></div>)}
    </section>;
   })}
@@ -169,10 +169,11 @@ async function shelfImage(groups:Group[],style:ShelfStyle,pets:Shelfling[]) {
  return new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error("Could not create your picture.")),"image/png"));
 }
 
-export function ReadingBookshelf({groups,session,onBook,onShareBook,ordinary,onDiscover}:{groups:Group[];session:ReaderSession|null;onBook:(book:Book)=>void;onShareBook:(book:Book)=>void;ordinary:ReactNode;onDiscover:()=>void}){
+export function ReadingBookshelf({groups,session,onBook,onShareBook,ordinary,onDiscover,onGoals}:{groups:Group[];session:ReaderSession|null;onBook:(book:Book)=>void;onShareBook:(book:Book)=>void;ordinary:ReactNode;onDiscover:()=>void;onGoals:()=>void}){
  const key=storageKey(session?.user.id||"guest"),[style,setStyle]=useState<ShelfStyle>(defaultShelfStyle),[draft,setDraft]=useState<ShelfStyle>(defaultShelfStyle);
  const [ready,setReady]=useState(false),[editor,setEditor]=useState(false),[share,setShare]=useState(false),[tab,setTab]=useState("Finish"),[group,setGroup]=useState<ShelfSection>("Favorites"),[shareGroup,setShareGroup]=useState<ShelfSection|"all">("all");
  const [pets,setPets]=useState<Shelfling[]>([]),[petIssue,setPetIssue]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[exporting,setExporting]=useState(false);
+ const [care,setCare]=useState<{pet?:string;adopt:boolean}|null>(null),[petsLoaded,setPetsLoaded]=useState(false);
  const changed=useRef(false), dragged=useRef<string|null>(null);
  const visibleGroups=useMemo(()=>groups.filter(g=>g.books.length||style.decor.some(d=>d.section===g.section)||style.pet?.section===g.section),[groups,style]);
  useEffect(()=>{
@@ -186,9 +187,9 @@ export function ReadingBookshelf({groups,session,onBook,onShareBook,ordinary,onD
   return()=>{active=false};
  },[key,session?.access_token]);
  useEffect(()=>{
-  let active=true;setPets([]);setPetIssue("");
+  let active=true;setPets([]);setPetIssue("");setPetsLoaded(false);
   if(!session)return;
-  const refresh=()=>{shelfRpc<ShelflingDashboard>(session,"blk_shelfling_dashboard",{p_author:"",p_day:localDay()}).then(data=>{if(active){setPets(data.pets);setPetIssue("");}}).catch(()=>{if(active)setPetIssue("Your Shelflings couldn't load. Try reopening this screen.");});};
+  const refresh=()=>{shelfRpc<ShelflingDashboard>(session,"blk_shelfling_dashboard",{p_author:"",p_day:localDay()}).then(data=>{if(active){setPets(data.pets);setPetIssue("");setPetsLoaded(true);}}).catch(()=>{if(active)setPetIssue("Your Shelflings couldn't load. Try reopening this screen.");});};
   refresh();window.addEventListener(SHELFLING_CARE_CHANGED,refresh);window.addEventListener("focus",refresh);
   return()=>{active=false;window.removeEventListener(SHELFLING_CARE_CHANGED,refresh);window.removeEventListener("focus",refresh)};
  },[session?.access_token]);
@@ -219,8 +220,10 @@ export function ReadingBookshelf({groups,session,onBook,onShareBook,ordinary,onD
  if(!ready)return ordinary;
  return <div className="rb-root">
   <div className="rb-toolbar"><div className="rb-switch" role="group" aria-label="Reading shelf view"><button type="button" disabled={busy} aria-pressed={style.view==="shelf"} onClick={()=>void save({...style,view:"shelf"})}>Bookshelf</button><button type="button" disabled={busy} aria-pressed={style.view==="list"} onClick={()=>void save({...style,view:"list"})}>List</button></div><div className="rb-actions"><button type="button" className="rb-subtle" onClick={()=>{changed.current=true;setDraft(style);setEditor(true);setTab("Finish");}} disabled={busy}>Style shelf</button><button type="button" className="rb-subtle" onClick={()=>{setNotice("");setShare(true);}}>Share</button></div></div>
+  {session&&<button type="button" className="rb-shelfling-entry" onClick={()=>setCare({adopt:petsLoaded&&!pets.length})}>{petsLoaded&&!pets.length?"Meet your Shelfling":"My Shelflings"} <span>{petsLoaded&&!pets.length?"Explore the Adoption Center":"Care, play & grow"}</span></button>}
   {notice&&!share&&<p className="rb-notice" role="status">{notice}</p>}
-  {style.view==="list"?ordinary:<><Scene groups={displayGroups} style={style} pets={pets} onBook={onBook} onShareBook={onShareBook}/>{!groups.some(g=>g.books.length)&&<button className="rb-main" type="button" onClick={onDiscover}>Discover books</button>}</>}
+  {style.view==="list"?ordinary:<><Scene groups={displayGroups} style={style} pets={pets} onBook={onBook} onShareBook={onShareBook} onCare={pet=>setCare({pet:petKey(pet),adopt:false})}/>{!groups.some(g=>g.books.length)&&<button className="rb-main" type="button" onClick={onDiscover}>Discover books</button>}</>}
+  {session&&<Dialog open={!!care} onOpenChange={open=>{if(!open)setCare(null);}}><DialogContent className="rb-dialog rb-care-dialog"><DialogHeader><DialogTitle>{care?.adopt?"Meet your Shelfling":"Shelfling care"}</DialogTitle><DialogDescription>Adopt, care for, and grow your companions with your reading goals.</DialogDescription></DialogHeader>{care&&<Shelflings key={care.pet||"all"} session={session} direct initialAdoption={care.adopt} preferredPet={care.pet} onGoals={()=>{setCare(null);onGoals();}}/>}</DialogContent></Dialog>}
   <Dialog open={editor} onOpenChange={open=>{if(!busy)setEditor(open);}}>
    <DialogContent className="rb-dialog">
     <DialogHeader><DialogTitle>Style Your Shelf</DialogTitle><DialogDescription>Make your reading corner yours. Mix and match every detail. Your books and reading statuses stay the same.</DialogDescription></DialogHeader>
@@ -233,7 +236,7 @@ export function ReadingBookshelf({groups,session,onBook,onShareBook,ordinary,onD
      {tab==="Trim"&&<div className="rb-swatches rb-trim-picker">{trims.map(t=><button key={t} type="button" aria-pressed={draft.trim===t} onClick={()=>edit({trim:t})}><span className="rb-trim-sample" data-trim={t} style={{"--rb-wood":finishColors[draft.finish][0],"--rb-shadow":finishColors[draft.finish][1],"--rb-edge":finishColors[draft.finish][2]} as CSSProperties}><span/></span>{t}</button>)}</div>}
      {tab==="Lights"&&<><label className="rb-check"><input type="checkbox" checked={draft.lights} onChange={e=>edit({lights:e.target.checked})}/> Shelf lights</label><div className="rb-swatches rb-light-picker">{lightStyles.map(l=><button key={l} type="button" aria-pressed={draft.lightStyle===l&&draft.lights} onClick={()=>edit({lightStyle:l,lights:true})}><span className="rb-light-sample" data-lights={l}><span className="rb-lights" aria-hidden="true">{Array.from({length:5},(_,i)=><i key={i}/>)}</span></span>{l}</button>)}</div></>}
      {tab==="Decor"&&<><div className="rb-swatches rb-decor-picker">{decorKinds.map(d=><button key={d} type="button" aria-label={d} aria-pressed={draft.decor.some(x=>x.kind===d&&x.section===group)} onClick={()=>toggleDecor(d)}><Decor kind={d}/>{d}</button>)}</div>{draft.decor.filter(d=>d.section===group).map(d=><div className="rb-place" key={d.kind}><span>{d.kind}</span><button type="button" aria-pressed={d.side==="left"} onClick={()=>edit({decor:draft.decor.map(p=>p===d?{...p,side:"left"}:p)})}>Left</button><button type="button" aria-pressed={d.side==="right"} onClick={()=>edit({decor:draft.decor.map(p=>p===d?{...p,side:"right"}:p)})}>Right</button></div>)}</>}
-     {tab==="Shelfling"&&<>{pets.length?<><div className="rb-pet-picker">{pets.map(p=><div className="rb-pet-choice" key={petKey(p)}><Pet pet={p} clean/><button type="button" aria-pressed={draft.pet?.key===petKey(p)&&draft.pet.section===group} onClick={()=>edit({pet:{key:petKey(p),section:group,side:"right"}})}>{p.name} — place here</button></div>)}</div>{draft.pet&&<div className="rb-place"><span>Placement</span><button type="button" aria-pressed={draft.pet.side==="left"} onClick={()=>edit({pet:{...draft.pet!,side:"left"}})}>Left</button><button type="button" aria-pressed={draft.pet.side==="right"} onClick={()=>edit({pet:{...draft.pet!,side:"right"}})}>Right</button><button type="button" onClick={()=>edit({pet:null})}>Remove from shelf</button></div>}</>:<p>{petIssue||"Adopt a Shelfling from your reading goals in My Shelf, then choose it here. No new pet will be created."}</p>}</>}
+     {tab==="Shelfling"&&<>{pets.length?<><div className="rb-pet-picker">{pets.map(p=><div className="rb-pet-choice" key={petKey(p)}><Pet pet={p} clean/><button type="button" aria-pressed={draft.pet?.key===petKey(p)&&draft.pet.section===group} onClick={()=>edit({pet:{key:petKey(p),section:group,side:"right"}})}>{p.name} — place here</button></div>)}</div>{draft.pet&&<div className="rb-place"><span>Placement</span><button type="button" aria-pressed={draft.pet.side==="left"} onClick={()=>edit({pet:{...draft.pet!,side:"left"}})}>Left</button><button type="button" aria-pressed={draft.pet.side==="right"} onClick={()=>edit({pet:{...draft.pet!,side:"right"}})}>Right</button><button type="button" onClick={()=>edit({pet:null})}>Remove from shelf</button></div>}</>:<div><p>{petIssue||"Adopt a Shelfling, then choose it here to place it on the shelf."}</p>{session&&<button type="button" className="rb-main" onClick={()=>{setEditor(false);setCare({adopt:true});}}>Visit Adoption Center</button>}</div>}</>}
      {tab==="Layout"&&<><p>Drag books or use the arrows to rearrange this section.</p><div className="rb-orders">{ordered.map((b,i)=><div key={b.id} className="rb-order" draggable onDragStart={()=>{dragged.current=b.id;}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(dragged.current)reorder(dragged.current,b.id);dragged.current=null;}}><img src={b.cover} alt=""/><span>{b.title}</span><button type="button" aria-label={"Move "+b.title+" up"} disabled={i===0} onClick={()=>reorder(b.id,ordered[i-1].id)}>↑</button><button type="button" aria-label={"Move "+b.title+" down"} disabled={i===ordered.length-1} onClick={()=>reorder(b.id,ordered[i+1].id)}>↓</button></div>)}</div>{!ordered.length&&<p>No books in this section yet.</p>}</>}
     </div>
     <button type="button" className="rb-main" disabled={busy} onClick={()=>void save({...draft,view:"shelf"},true)}>{busy?"Saving…":"Save changes"}</button>

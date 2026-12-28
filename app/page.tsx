@@ -1039,6 +1039,7 @@ export default function BlkShelfApp() {
         onBook={book=>{const item=books.find(b=>b.id===book.id);if(item)openBook(item);}}
         onShareBook={book=>void shareBook(book)}
         onDiscover={()=>openDiscover()}
+        onGoals={()=>setView("profile")}
         ordinary={shelfBooks.length ? <div className="shelf-groups">{shelfCounts.map(({ status, count }) => count ? <section key={status}><SectionHeading title={status === "Finished" ? "Read" : status} /><div className="book-row">{shelfBooks.filter((book) => status === "Favorites" ? favorites.includes(book.id) : shelf[book.id] === status).map((book) => <BookCard key={book.id} book={book} status={shelf[book.id]} favorite={favorites.includes(book.id)} onStatusChange={updateShelfStatus} onOpen={openBook} onQuickSave={quickSave} />)}</div></section> : null)}</div> : <div className="empty-state shelf-empty"><LibraryBig size={34} /><h2>Your shelf is waiting.</h2><p>Favorite a book or choose a reading status to save it here.</p><button type="button" className="primary-button" onClick={() => openDiscover()}>Discover books</button></div>}/>
     </section>;
   }
