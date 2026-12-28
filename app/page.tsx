@@ -399,7 +399,7 @@ function AccessibilitySettings() {
     { key: "simple", label: "Simplified background" }, { key: "links", label: "Underline links" },
   ] as const;
   return <details className="blk-accessibility">
-    <summary>Accessibility settings</summary>
+    <summary id="accessibility-settings">Accessibility settings</summary>
     <div className="blk-accessibility-panel">
       <p>Display preferences are saved on this device. Embedded pages may have their own display settings.</p>
       <label>Text size <select value={prefs.text} onChange={event => setPrefs(previous => ({...previous, text: event.target.value}))}>
@@ -970,17 +970,14 @@ export default function BlkShelfApp() {
 
   function homeScreen() {
     return <>
-      <section className="discovery-hero">
-        <div className="hero-orbit" aria-hidden="true"><Sparkles size={18} /></div>
-        <p className="eyebrow">Black indie books, curated by mood</p>
-        <h1>Where Black indie stories get found.</h1>
+      <section className="discovery-hero" aria-label="Find your next read">
         <div className="hero-actions">
           <button type="button" className="hero-search" onClick={() => { setView("search"); requestAnimationFrame(() => searchRef.current?.focus({preventScroll: true})); }}><Search size={19} /><span>Search by title, author, genre, or vibe</span></button>
           <button type="button" className="discover-more-button" onClick={() => openDiscover()}><Sparkles size={18} /> Discover More</button>
         </div>
         <div className="hero-stats"><span><strong>{books.length || "—"}</strong> books on the shelf</span><span><strong>{authors.length || "—"}</strong> Black indie authors</span></div>
       </section>
-      <section className="content-section first-section">
+      <section className="content-section first-section home-trending">
         <SectionHeading eyebrow="Weekly rankings" title="Trending now" action={{ label: "See all", onClick: () => setView("trending") }} />
         {renderTrending(false)}
       </section>
@@ -1151,17 +1148,26 @@ export default function BlkShelfApp() {
     </button>;
   }
 
-  return <main className="app-frame">
+  const onHome = view === "home";
+  return <main className={onHome?"app-frame app-home-frame":"app-frame"}>
     <a href="#app-content" className="blk-skip-link" onClick={event => { event.preventDefault(); document.getElementById("app-content")?.focus(); }}>Skip to main content</a>
-    <header className="app-header">
-      {previous && view !== "home" ? <div className="app-header-leading">
+    <a href="#accessibility-settings" className="blk-skip-link" onClick={event => { event.preventDefault(); document.getElementById("accessibility-settings")?.focus(); }}>Accessibility settings</a>
+    <header className={onHome?"app-header app-home-header":"app-header"}>
+      {onHome ? <div className="home-brand">
+        <button type="button" className="home-brand-logo" aria-label="The BLK Shelf home" onClick={() => setView("home")}><img src={LOGO} alt="" /></button>
+        <div className="home-brand-copy">
+          <strong>THE BLK SHELF</strong>
+          <p className="home-brand-eyebrow">Black indie books, curated by mood</p>
+          <h1>Where Black indie stories get found.</h1>
+        </div>
+      </div> : previous ? <div className="app-header-leading">
         <button type="button" className="brand-button" aria-label="Home" onClick={() => setView("home")}><img src={LOGO} alt="" /></button>
         {backButton()}
       </div> : <button type="button" className="brand-button" onClick={() => setView("home")}><img src={LOGO} alt="" /><span><strong>THE BLK SHELF</strong><small>Black stories. Center shelf.</small></span></button>}
       <div className="app-header-actions"><button type="button" className="website-link app-update-check" onClick={()=>{if(availableRelease)applyNewRelease();else void updateWatcher.current?.checkNow();}} disabled={checkingUpdate} aria-label={availableRelease?"Install app update":"Check for app updates"}>{checkingUpdate?<LoaderCircle size={15} className="spin"/>:<RefreshCw size={15}/>} {checkingUpdate?"Checking…":"Update"}{availableRelease&&<span className="app-red-dot" aria-hidden="true"/>}</button><NotificationInbox key={readerSession?.user.id || "guest"} session={readerSession} open={notificationOpen} setOpen={setNotificationOpen} onLogin={()=>openAuth("login")} onNotice={openNotification}/></div>
     </header>
     {availableRelease&&<div className="app-update-notice" role="status"><span>New BLK Shelf update available</span><button type="button" onClick={applyNewRelease}>Update now</button></div>}
-    <AccessibilitySettings />
+    {!onHome && <AccessibilitySettings key="accessibility-settings" />}
     <div role="status" className="sr-only">{!selectedBook ? `Viewing ${current.page?.title || screenNames[view]}` : ""}</div>
     <div id="app-content" className="app-content" tabIndex={-1}>
       {loadError ? <div className="data-notice" role="alert"><LoaderCircle size={18} /> The live shelf is taking a minute. Try refreshing shortly.</div> : null}
@@ -1169,6 +1175,7 @@ export default function BlkShelfApp() {
         {showScreen(item)}
       </div>)}
     </div>
+    {onHome && <AccessibilitySettings key="accessibility-settings" />}
     <nav className="bottom-nav" aria-label="App navigation">{navItems.map((item) => { const Icon = item.icon; return <button type="button" key={item.id} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined} aria-label={item.id === "shelf" && authorReleases.length ? `My Shelf, ${authorReleases.length} upcoming books from favorite authors` : item.label}><Icon size={20} strokeWidth={view === item.id ? 2.5 : 1.8} />{item.id === "shelf" && authorReleases.length ? <b className="shelf-update-badge">{authorReleases.length > 99 ? "99+" : authorReleases.length}</b> : null}<span>{item.label}</span></button>; })}</nav>
     <Sheet open={Boolean(selectedBook)} onOpenChange={(open) => { if (!open && selectedBook) back(); }}>
       <SheetContent side="right" className="book-sheet" onCloseAutoFocus={event => {
