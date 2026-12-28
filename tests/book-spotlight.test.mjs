@@ -62,6 +62,11 @@ test("the Randomizer heart stays beside View This Book and favorites the current
   heart.events.click({ preventDefault() {}, stopPropagation() {} });
   assert.equal(messages.at(-1).bookId, "book-b");
   assert.equal(messages.at(-1).type, "blk-shelf-toggle-favorite");
+  const share=actions.querySelector(".app-share-control");
+  assert.ok(share);assert.equal(actions.querySelectorAll(".app-share-control").length,1);
+  share.events.click({preventDefault(){},stopPropagation(){}});
+  assert.equal(messages.at(-1).type,"blk-shelf-share-book");
+  assert.equal(messages.at(-1).bookId,"book-b");
 });
 
 for (const pathname of ["/mirror/book.html", "/mirror/book", "/mirror/book/"]) {
@@ -86,6 +91,7 @@ test(`Book Spotlight ${pathname} has one heart and shelf control beneath the tit
   for (let i = 0; i < 3; i++) observe();
   assert.equal(toolbar.querySelectorAll(".app-favorite-detail").length, 1);
   assert.equal(toolbar.querySelectorAll(".app-shelf-detail").length, 1);
+  assert.equal(toolbar.querySelectorAll(".app-share-detail").length,1);
   assert.equal(cover.children.length, 0);
   const heart = toolbar.querySelector(".app-favorite-detail");
   const shelf = toolbar.querySelector(".app-shelf-detail");
@@ -103,6 +109,9 @@ test(`Book Spotlight ${pathname} has one heart and shelf control beneath the tit
   assert.deepEqual(messages.slice(-2).map(({ type, bookId }) => [type, bookId]), [
     ["blk-shelf-toggle-favorite", "book-a"], ["blk-shelf-manage-book", "book-a"],
   ]);
+  toolbar.querySelector(".app-share-detail").events.click(event);
+  assert.equal(messages.at(-1).type,"blk-shelf-share-book");
+  assert.equal(messages.at(-1).bookId,"book-a");
   await Promise.resolve();
 });
 }
@@ -117,4 +126,15 @@ test("Discover uses the actual Library page, preserving all filter and sort cont
     assert.ok(library.includes(`id="${id}"`), `${id} is available to both pages`);
   }
   assert.ok(spotlight.includes('class="app-spotlight-actions"'));
+});
+
+test("individual book sharing uses the public book deep link and never requires login",()=>{
+ const source=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
+ assert.ok(source.includes('PUBLIC_APP_ORIGIN+"/?bookId="+encodeURIComponent(book.id)'));
+ assert.ok(source.includes("navigator.share({title,text,url})"));
+ assert.ok(source.includes("navigator.clipboard.writeText(url)"));
+ assert.ok(source.includes('get("bookId")'));
+ assert.ok(source.includes('className="book-share-control"'));
+ const shelf=readFileSync(new URL("../components/reading-bookshelf.tsx",import.meta.url),"utf8");
+ assert.ok(shelf.includes('!clean&&onShareBook'));
 });

@@ -73,3 +73,51 @@ test("collector looks preserve books, placements, view, and pet and can be indiv
   assert.equal(png.readUInt32BE(16),1254);assert.equal(png.readUInt32BE(20),1254);
  }
 });
+
+test("candles use a mini scale while other decorations and saved placements remain unchanged",async()=>{
+ const {decorScale,decorKinds}=await import("../lib/reading-shelf-style.ts");
+ assert.equal(decorScale("Candle"),0.52);
+ assert.equal(decorScale("Candle trio"),0.65);
+ for(const kind of decorKinds.filter(k=>k!=="Candle"&&k!=="Candle trio"))assert.equal(decorScale(kind),1);
+ const saved={...defaultShelfStyle,trim:"Lavender arch"};
+ assert.deepEqual(cleanShelfStyle(saved),saved);
+});
+test("lavender arch has an isolated artwork asset and the editor and share renderer use it",async()=>{
+ const {lavenderGarlandSrc}=await import("../lib/reading-shelf-style.ts");
+ const {readFileSync}=await import("node:fs");
+ const asset=readFileSync(new URL("../public"+lavenderGarlandSrc,import.meta.url));
+ assert.equal(asset.toString("ascii",0,4),"RIFF");
+ assert.equal(asset.toString("ascii",8,12),"WEBP");
+ const css=readFileSync(new URL("../components/reading-bookshelf.css",import.meta.url),"utf8");
+ const component=readFileSync(new URL("../components/reading-bookshelf.tsx",import.meta.url),"utf8");
+ assert.ok(css.includes(lavenderGarlandSrc));
+ assert.ok(component.includes("loadImage(lavenderGarlandSrc)"));
+ assert.ok(component.includes("*decorScale(item.decor)"));
+});
+test("all 90 shelf companions have isolated beds or pads, valid crops and growing scale",async()=>{
+ const {shelfPetSprite,shelfPetScale}=await import("../lib/reading-shelf-style.ts");
+ const {collections,modelFor}=await import("../lib/shelflings.ts");
+ const {readFileSync}=await import("node:fs");
+ const sprites=[];
+ for(const group of collections){
+  const rows=group.models.length;
+  for(const [species] of group.models){
+   const model=modelFor(species);
+   for(let stage=0;stage<5;stage++){
+    const sprite=shelfPetSprite(model,stage);assert.ok(sprite);
+    assert.equal(sprite.src,"/reading-shelf-pet-"+group.id+".webp");
+    assert.ok(sprite.x>=Math.round(stage*sprite.atlasWidth/5));
+    assert.ok(sprite.x+sprite.width<=Math.round((stage+1)*sprite.atlasWidth/5));
+    assert.ok(sprite.y>=Math.round(model.row*sprite.atlasHeight/rows));
+    assert.ok(sprite.y+sprite.height<=Math.round((model.row+1)*sprite.atlasHeight/rows));
+    assert.ok(sprite.width>0&&sprite.height>0);
+    sprites.push(JSON.stringify(sprite));
+   }
+  }
+  const atlas=readFileSync(new URL("../public/reading-shelf-pet-"+group.id+".webp",import.meta.url));
+  assert.equal(atlas.toString("ascii",0,4),"RIFF");assert.equal(atlas.toString("ascii",8,12),"WEBP");
+ }
+ assert.equal(new Set(sprites).size,90);
+ for(let i=1;i<5;i++)assert.ok(shelfPetScale(i)>shelfPetScale(i-1));
+ assert.ok(shelfPetScale(1,true)<shelfPetScale(1));
+});
