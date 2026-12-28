@@ -138,3 +138,25 @@ test("individual book sharing uses the public book deep link and never requires 
  const shelf=readFileSync(new URL("../components/reading-bookshelf.tsx",import.meta.url),"utf8");
  assert.ok(shelf.includes('!clean&&onShareBook'));
 });
+
+test("native book sheet puts retailer links directly after Share and groups distinct Favorites controls",()=>{
+ const source=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
+ const sheet=source.slice(source.indexOf('<Sheet open={Boolean(selectedBook)}'),source.indexOf('<Dialog open={Boolean(reviewBookId)}'));
+ const share=sheet.indexOf('shareBook(activeDetail)');
+ const purchase=sheet.indexOf('className="detail-purchase"');
+ const shelf=sheet.indexOf('className="shelf-control"');
+ const author=sheet.indexOf('About the author:');
+ const favorites=sheet.indexOf('className="detail-favorite-actions"');
+ const about=sheet.indexOf('About this book');
+ assert.ok(share>=0&&share<purchase&&purchase<shelf&&shelf<author&&author<favorites&&favorites<about);
+ assert.equal(sheet.match(/activeDetail\.links\.map/g)?.length,1);
+ assert.ok(sheet.includes('Purchase links coming soon'));
+ assert.ok(sheet.includes("Some retailer links may be affiliate links."));
+ const row=sheet.slice(favorites,about);
+ assert.ok(row.includes('quickSave(activeDetail)')&&row.includes('authorHeart(activeDetail.authorId, activeDetail.author)'));
+ assert.ok(row.includes('aria-pressed={favorites.includes(activeDetail.id)}'));
+ assert.ok(row.includes('Favorite book')&&row.includes('Book favorited'));
+ assert.ok(sheet.includes('target="_blank" rel="noopener noreferrer"'));
+ const css=readFileSync(new URL("../app/globals.css",import.meta.url),"utf8");
+ assert.match(css,/\.detail-favorite-actions\s*\{\s*display:grid;\s*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});

@@ -612,3 +612,23 @@ html[data-blk-motion="true"] .app-frame *, html[data-blk-motion="true"] .app-fra
 }
 html:is([data-blk-text="150"], [data-blk-text="200"]) .app-home-header { flex-wrap:wrap; }
 html:is([data-blk-text="150"], [data-blk-text="200"]) .home-brand { flex-basis:100%; }
+
+/* Book details: purchase options are one prominent action and the two Favorites
+   controls share a compact row, without changing either saved state. */
+.detail-purchase { margin:0 0 .8rem; min-width:0; }
+.detail-buy-trigger { display:flex; align-items:center; justify-content:center; position:relative; min-height:2.75rem; width:100%; gap:.6rem; padding:.75rem 2.5rem; border:1px solid var(--gold); border-radius:.75rem; background:rgba(29,20,14,.9); color:var(--cream); cursor:pointer; list-style:none; }
+.detail-buy-trigger::-webkit-details-marker { display:none; }
+.detail-buy-trigger::marker { content:""; }
+.detail-buy-trigger span { display:flex; align-items:center; justify-content:center; gap:.6rem; min-width:0; text-align:center; }
+.detail-buy-trigger span svg { color:var(--gold-bright); flex-shrink:0; }
+.detail-buy-chevron { position:absolute; right:1rem; color:var(--gold-bright); transition:transform .15s ease; }
+.detail-purchase[open] .detail-buy-chevron { transform:rotate(180deg); }
+.detail-purchase-options { margin-top:.45rem; padding:.65rem; border:1px solid rgba(217,164,95,.36); border-radius:.75rem; background:rgba(29,20,14,.9); }
+.detail-purchase-options .buy-links a { gap:.55rem; overflow-wrap:anywhere; padding:.45rem .8rem; }
+.detail-purchase-options .buy-links a svg { flex-shrink:0; }
+.detail-purchase-options .affiliate-note { margin:0; color:var(--cream-muted)!important; line-height:1.4; }
+.detail-purchase-status { margin:0 0 .8rem; padding:.7rem .75rem; font-size:.84rem; color:var(--cream-muted); text-align:center; border:1px solid var(--line); border-radius:.75rem; }
+.detail-favorite-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.55rem; align-items:stretch; margin:.1rem 0 .35rem; }
+.detail-favorite-actions .author-heart { width:100%; min-width:0; min-height:44px; font-size:.84rem; line-height:1.2; padding:.6rem .55rem; gap:.4rem; white-space:normal; overflow-wrap:anywhere; text-align:center; }
+.detail-favorite-actions .author-heart svg { flex-shrink:0; }
+html:is([data-blk-text="150"],[data-blk-text="200"]) .detail-favorite-actions { grid-template-columns:minmax(0,1fr); }
