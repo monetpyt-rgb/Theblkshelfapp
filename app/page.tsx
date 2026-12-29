@@ -1026,13 +1026,20 @@ export default function BlkShelfApp() {
       {!readerSession ? <div className="shelf-sync-card"><LockKeyhole size={22} /><div><strong>Log in to keep your shelf</strong><p>Your saved books and Favorites will follow you across every device.</p></div><button type="button" onClick={() => openAuth("signup")}>Create account</button></div> : null}
       <div className="shelf-summary">{shelfCounts.map(({ status, count }) => <div key={status}><strong>{count}</strong><span>{status === "Finished" ? "Read" : status}</span></div>)}</div>
       {readerSession ? <section className="author-updates" aria-label="Updates from favorite authors">
-        <SectionHeading eyebrow="Upcoming releases" title="New from your authors" />
+        <details className="author-updates-disclosure">
+          <summary className="author-updates-summary">
+            <span className="author-updates-heading"><span className="eyebrow">Upcoming releases</span><span className="author-updates-title">New from your authors</span><span className="author-updates-count">{authorLoadError ? "Updates unavailable" : authorReleases.length ? `${authorReleases.length} upcoming ${authorReleases.length === 1 ? "release" : "releases"}` : authorPreferences.authorIds.length ? "You're caught up" : "No favorite authors yet"}</span></span>
+            <span className="author-updates-toggle"><span className="author-updates-view">View</span><span className="author-updates-hide">Hide</span><ChevronDown size={18} aria-hidden="true" /></span>
+          </summary>
+          <div className="author-updates-content">
         {authorLoadError ? <p role="status">Your author updates couldn't load. <button type="button" className="author-heart" onClick={() => setContentRevision((value) => value + 1)}>Try again</button></p> : authorReleases.length ? <div className="release-notice-grid">{authorReleases.map((book) => <article className="release-notice" key={book.id}>
           <button type="button" className="release-cover" onClick={() => openBook(book)} aria-label={`Open ${book.title}`}><img src={book.cover} alt="" onError={(event) => { event.currentTarget.src = DEFAULT_COVER; }} /></button>
           <div className="release-notice-copy"><p className="eyebrow">Upcoming · {dateLabel(book.releaseDate)}</p><button type="button" className="release-title" onClick={() => openBook(book)}>{book.title}</button><p>by {book.author}</p><div className="release-actions"><button type="button" className="author-heart" onClick={() => updateShelfStatus(book, "Want to Read")}><LibraryBig size={16} />Add to Want to Read</button><button type="button" className="author-heart" onClick={()=>void shareBook(book)}><Share2 size={16}/>Share book</button><button type="button" className="release-dismiss" disabled={authorBusy} onClick={() => void dismissRelease(book.id)}>Dismiss</button></div></div>
         </article>)}</div> : <p className="author-updates-empty">{authorPreferences.authorIds.length ? "You're caught up. Upcoming books will appear here as they're added to The BLK Shelf." : "Heart an author to see their upcoming books here. You choose which ones go on your shelf."}</p>}
         <div className="favorite-authors-list">{authorPreferences.authorIds.map((id) => { const author = authors.find((item) => item.id === id); return <div className="favorite-author-item" key={id}><button type="button" onClick={() => openEmbeddedPage(author?.name || "Favorite author", `/mirror/author.html?id=${encodeURIComponent(id)}&source=app`)}>{author?.name || "Favorite author"}</button>{authorHeart(id, author?.name || "this author")}</div>; })}</div>
         {!authorPreferences.authorIds.length ? <button type="button" className="author-heart" onClick={() => setView("authors")}>Find authors</button> : null}
+          </div>
+        </details>
       </section> : null}
       <ReadingBookshelf key={readerSession?.user.id||"guest"} session={readerSession}
         groups={shelfSections.map(section=>({section,books:shelfBooks.filter(book=>section==="Favorites"?favorites.includes(book.id):shelf[book.id]===section)}))}
