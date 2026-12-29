@@ -53,3 +53,21 @@ test("upcoming author notices use release dates, exclude saved/dismissed books a
   assert.equal(upcomingAuthorBooks(books, [], {}, [], new Date(2026, 9, 3)).length, 0);
   assert.equal(books.length, 7);
 });
+
+test("the upcoming-author panel opens and closes in both release and caught-up states", () => {
+  const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const start = page.indexOf('<section className="author-updates"');
+  const end = page.indexOf('</section>', start);
+  const panel = page.slice(start, end);
+  assert.match(panel, /<details className="author-updates-disclosure">\s*<summary className="author-updates-summary">/);
+  assert.match(panel, /authorReleases\.length.*upcoming.*release/);
+  assert.match(panel, /You're caught up/);
+  assert.match(panel, /Updates unavailable/);
+  assert.match(panel, /author-updates-view">View<\/span>.*author-updates-hide">Hide<\/span>/);
+  const content = panel.slice(panel.indexOf('</summary>'), panel.indexOf('</details>'));
+  for (const action of ['Add to Want to Read', 'Share book', 'Dismiss', 'favorite-authors-list', 'Find authors', 'Try again']) assert.ok(content.includes(action), action);
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /\.author-updates-disclosure:not\(\[open\]\) \.author-updates-content \{ display: none; \}/);
+  assert.match(css, /\.author-updates-disclosure\[open\] \.author-updates-hide \{ display: inline; \}/);
+  assert.match(css, /\.author-updates-summary:focus-visible/);
+});
