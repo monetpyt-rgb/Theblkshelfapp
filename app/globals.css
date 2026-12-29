@@ -446,6 +446,21 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 .author-heart-icon { position: absolute; right: .8rem; top: 50%; transform: translateY(-50%); width: 2.25rem; min-height: 2.25rem; padding: .5rem; border-radius: 50%; }
 .author-heart:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 3px; }
 .author-updates { margin: 1.5rem 0 2rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: 1.25rem; background: rgba(29,20,14,.9); }
+/* A native disclosure keeps the reader's shelf compact in every release state. */
+.author-updates-summary { display: flex; align-items: center; justify-content: space-between; gap: .65rem; min-height: 44px; list-style: none; cursor: pointer; border-radius: .75rem; }
+.author-updates-summary::-webkit-details-marker { display: none; }
+.author-updates-summary::marker { content: ""; }
+.author-updates-summary:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 5px; }
+.author-updates-heading { display: grid; gap: .4rem; min-width: 0; }
+.author-updates-heading .eyebrow { margin: 0; }
+.author-updates-title { font-family: Georgia, "Times New Roman", serif; font-size: clamp(1.35rem, 4vw, 2.1rem); line-height: 1.12; font-weight: 500; color: var(--cream); overflow-wrap: anywhere; }
+.author-updates-count { color: var(--cream-muted); font-size: .85rem; line-height: 1.3; }
+.author-updates-toggle { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; flex: 0 0 auto; min-height: 44px; border: 1px solid var(--gold); border-radius: 999px; padding: .5rem .65rem; color: var(--gold-bright); font-size: .8rem; font-weight: 700; }
+.author-updates-hide, .author-updates-disclosure[open] .author-updates-view { display: none; }
+.author-updates-disclosure[open] .author-updates-hide { display: inline; }
+.author-updates-disclosure[open] .author-updates-toggle svg { transform: rotate(180deg); }
+.author-updates-content { margin-top: .6rem; min-width: 0; }
+.author-updates-disclosure:not([open]) .author-updates-content { display: none; }
 .author-updates-empty { color: var(--cream-muted); margin: 1rem 0; font-size: 1rem; }
 .release-notice-grid { display: grid; gap: 1rem; }
 .release-notice { display: flex; gap: 1rem; padding: 1rem 0; border-bottom: 1px solid var(--line); }
