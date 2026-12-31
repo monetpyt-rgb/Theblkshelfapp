@@ -1066,19 +1066,19 @@ export default function BlkShelfApp() {
     want:(id:string) => { void persistShelfAction({bookId:id,status:"Want to Read"}); },
   };
 
-  function profileScreen() {
+  function profileScreen(active: boolean) {
     return <section className="screen-section profile-screen">
       <ProfileSearch session={readerSession} open={openReader}/>
       {!readerSession&&authReady ? <section className="as-account" aria-label="Author account access"><button type="button" className="as-outline" onClick={()=>openAuth("login",null,"author")}><LockKeyhole size={16}/> Connect approved author account</button><small>Already an approved author? Sign in or create a secure login to verify your author record. No public reader profile is needed.</small></section> : null}
-      {readerSession ? <MySpace key={readerSession.user.id} session={readerSession} catalog={spaceCatalog} openReader={openReader} offerReaderProfile={verifiedAuthorUserId===readerSession.user.id&&!authDialogOpen}/> :
+      {readerSession ? <MySpace key={"reader-space:"+readerSession.user.id} session={readerSession} catalog={spaceCatalog} openReader={openReader} offerReaderProfile={active&&verifiedAuthorUserId===readerSession.user.id&&!authDialogOpen}/> :
         <div className="profile-hero"><img src={LOGO} alt="The BLK Shelf seal" /><p className="eyebrow">The BLK Shelf</p><h1>My Shelf</h1><p>Sign in to design a reader profile, pick your Top 5 and share a song.</p></div>}
-      {readerSession ? <AuthorAccount key={readerSession.user.id} session={readerSession} authors={authors} startLinking={authPurpose==="author"} onVerifiedAuthorChange={verified=>setVerifiedAuthorUserId(verified?readerSession.user.id:null)} openAuthor={(id,name)=>openEmbeddedPage(name, `/mirror/author.html?id=${encodeURIComponent(id)}&source=app`)} /> : null}
+      {readerSession ? <AuthorAccount key={"author-account:"+readerSession.user.id} session={readerSession} authors={authors} startLinking={authPurpose==="author"} onVerifiedAuthorChange={verified=>setVerifiedAuthorUserId(verified?readerSession.user.id:null)} openAuthor={(id,name)=>openEmbeddedPage(name, `/mirror/author.html?id=${encodeURIComponent(id)}&source=app`)} /> : null}
       <div className="reader-account-card">
         {!authReady ? <><div className="account-icon"><LoaderCircle size={23} className="spin" /></div><div className="account-copy"><strong>Checking your account…</strong><p>Getting your shelf ready.</p></div></> : readerSession ? <><div className="account-avatar">{readerDisplayName(readerSession).charAt(0).toUpperCase()}</div><div className="account-copy"><span>Your account</span><strong>{readerDisplayName(readerSession)}</strong><p>{readerSession.user.email}</p></div><button type="button" className="account-quiet-button" onClick={() => void handleSignOut()}><LogOut size={16} /> Log out</button></> : <><div className="account-icon"><Star size={23} /></div><div className="account-copy"><span>Reader account</span><strong>Save your next favorite</strong><p>Build a shelf that follows you everywhere.</p></div><div className="account-actions"><button type="button" className="primary-button" onClick={() => openAuth("signup")}><UserRound size={16} /> Create account</button><button type="button" className="account-quiet-button" onClick={() => openAuth("login")}><LogIn size={16} /> Log in</button></div></>}
       </div>
-      {readerSession && <ShelflingReminder key={readerSession.user.id} session={readerSession}/>}
+      {readerSession && <ShelflingReminder key={"shelfling-reminder:"+readerSession.user.id} session={readerSession}/>}
 
-      {readerSession ? <ReaderProfile key={readerSession.user.id} session={readerSession} books={books} refreshKey={profileRevision} onReview={setReviewBookId} /> : null}
+      {readerSession ? <ReaderProfile key={"reader-settings:"+readerSession.user.id} session={readerSession} books={books} refreshKey={profileRevision} onReview={setReviewBookId} /> : null}
       <div className="profile-links">
         <button type="button" onClick={() => openEmbeddedPage("The BLK Shelf", "/mirror/index.html")}><span><strong>Full site</strong><small>Visit The BLK Shelf website</small></span><ChevronRight size={18} /></button>
         <button type="button" onClick={() => openEmbeddedPage("About The BLK Shelf", "/mirror/about.html")}><span><strong>About The BLK Shelf</strong><small>Our mission and founding team</small></span><ChevronRight size={18} /></button>
@@ -1132,7 +1132,7 @@ export default function BlkShelfApp() {
       case "events": return embeddedScreen("Events", "/mirror/events.html");
       case "randomizer": return embeddedScreen("Book Randomizer", "/mirror/randomizer.html");
       case "shelf": return shelfScreen();
-      case "profile": return profileScreen();
+      case "profile": return profileScreen(item.id===visible.id);
       case "space": return item.address ? <SharedSpace address={item.address} session={readerSession} catalog={spaceCatalog}
         profile={()=>setView("profile")} login={()=>openAuth("login")} loading={loading} loadError={loadError}/> : null;
       case "webpage": {
