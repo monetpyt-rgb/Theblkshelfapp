@@ -667,6 +667,42 @@
 
 }
 
+    /* Compact, accessible discovery controls */
+    .filters { padding: 1rem; border-radius: 20px; }
+    .filters h2 { margin: 0 0 .65rem; font-size: 1.25rem; line-height: 1.25; }
+    .library-search { display: flex; align-items: stretch; gap: .5rem; margin: 0 0 .65rem; }
+    .library-search .field { flex: 1; min-width: 0; margin: 0; font: 1rem/1.3 system-ui, sans-serif; padding: .65rem .7rem; min-height: 44px; border-color: var(--line); }
+    .library-search .field::placeholder { color: var(--soft); opacity: 1; }
+    .library-search-button { border: 1px solid var(--accent); background: var(--accent); color: #1a130d; padding: .5rem .75rem; border-radius: 12px; font: 700 .875rem system-ui, sans-serif; cursor: pointer; }
+    .filter-panel { border-top: 1px solid var(--line); }
+    .filter-panel-summary { display: flex; align-items: center; gap: .5rem; min-height: 44px; padding: .55rem .2rem; list-style: none; cursor: pointer; color: #f2cb98; font: 700 1rem/1.3 system-ui, sans-serif; }
+    .filter-panel-title { flex: 1; display: flex; align-items: center; gap: .6rem; }
+    .filter-panel-summary::-webkit-details-marker, .filter-group summary::-webkit-details-marker { display: none; }
+    .filter-panel-summary::after, .filter-group summary::after { content: ""; width: .55rem; height: .55rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); flex: none; margin: 0 .15rem .25rem; transition: transform .2s; }
+    .filter-panel[open] > .filter-panel-summary::after, .filter-group[open] summary::after { transform: rotate(225deg); margin-bottom: -.15rem; }
+    .filter-panel-count { color: #1a130d; background: var(--accent); border-radius: 999px; min-width: 1.5rem; padding: .15rem .4rem; font-size: .8rem; text-align: center; }
+    .filter-panel-body { padding-top: .4rem; }
+    .search-scope { min-width: 0; border: none; padding: 0; margin: 0 0 .45rem; }
+    .search-scope legend { color: var(--muted); font: 600 .875rem system-ui, sans-serif; }
+    .search-radio-row { flex-wrap: wrap; gap: .25rem .7rem; margin: .25rem 0; font-family: system-ui, sans-serif; }
+    .search-radio-row label { min-height: 36px; }
+    .filter-panel .filter-group { padding: .1rem 0; margin: 0; border-top: 1px solid rgba(255,255,255,.1); }
+    .filter-panel .filter-group summary { min-height: 44px; padding: .35rem 0; font-size: 1rem; }
+    .filter-panel .filter-content { padding-top: .2rem; }
+    .filter-panel .chip { font: 500 .875rem/1.25 system-ui, sans-serif; min-height: 36px; }
+    .filter-panel .chip.active { font-weight: 700; }
+    .filter-actions { display: flex; gap: .5rem; margin-top: .8rem; }
+    .filter-actions .btn { flex: 1; width: auto; margin: 0; padding: .65rem .4rem; min-height: 44px; font: 700 .875rem system-ui, sans-serif; }
+    .active-filter-list { display: flex; flex-wrap: wrap; gap: .35rem; padding-top: .55rem; }
+    .active-filter-list[hidden], .filter-panel-count[hidden] { display: none; }
+    .active-filter-tag { display: inline-flex; align-items: center; gap: .4rem; border: 1px solid rgba(216,163,93,.5); border-radius: 999px; color: var(--text); background: #271b12; min-height: 36px; max-width: 100%; padding: .3rem .6rem; text-align: left; font: 500 .8rem/1.25 system-ui, sans-serif; cursor: pointer; overflow-wrap: anywhere; }
+    .active-filter-tag span { color: #f2cb98; font-size: 1rem; }
+    .filters button:focus-visible, .filters summary:focus-visible, .filters input:focus-visible { outline: 2px solid #efc88d; outline-offset: 3px; }
+    @media (max-width: 720px) {
+      .library-layout { gap: .8rem; padding-top: .8rem; }
+      .filters { padding: .85rem; }
+      .results-top { margin-bottom: .75rem; }
+    }
   </style>
 </head>
 <body>
@@ -677,36 +713,25 @@
 
   <main class="container library-layout" id="library-anchor">
 <aside class="filters">
-  <span class="eyebrow">Filter library</span>
   <h2>Find your next read.</h2>
-<p> </p>
-  <details class="filter-group">
-    <summary>Search</summary>
-<div class="filter-content">
-
-  <div class="search-radio-row">
-    <label>
-  <input type="radio" name="search-type" value="author" checked>
-  Author
-</label>
-
-<label>
-  <input type="radio" name="search-type" value="title-series">
-  Title/Series
-</label>
-  </div>
-
-  <input
-  class="field"
-  id="author-search"
-  type="text"
-  placeholder="Search author or contributor..."
-/>
-
-</div>
-
-  </details>
-
+  <form class="library-search" id="library-search-form" role="search">
+    <input class="field" id="author-search" type="search" aria-label="Search books, authors or series" placeholder="Title or author..." enterkeyhint="search" />
+    <button class="library-search-button" type="submit" aria-label="Search library">Search</button>
+  </form>
+  <details class="filter-panel" id="filter-panel">
+    <summary class="filter-panel-summary">
+      <span class="filter-panel-title"> <i class="fa-solid fa-sliders" aria-hidden="true"></i> Filter your next read</span>
+      <span class="filter-panel-count" id="filter-count" hidden></span>
+    </summary>
+    <div class="filter-panel-body">
+      <fieldset class="search-scope">
+        <legend>Search in</legend>
+        <div class="search-radio-row">
+          <label><input type="radio" name="search-type" value="all" checked> All</label>
+          <label><input type="radio" name="search-type" value="author"> Author</label>
+          <label><input type="radio" name="search-type" value="title-series"> Title/Series</label>
+        </div>
+      </fieldset>
   <details class="filter-group" id="genre-filter-group">
     <summary>Genre</summary>
     <div class="filter-content">
@@ -767,16 +792,21 @@
   <summary>Ranking</summary>
   <div class="filter-content">
     <div class="chip-row">
-      <span class="chip ranking-filter-chip" data-ranking-filter="trending">Trending</span>
-      <span class="chip ranking-filter-chip" data-ranking-filter="new-releases">New Releases</span>
-      <span class="chip ranking-filter-chip" data-ranking-filter="upcoming-releases">Upcoming Releases</span>
-      <span class="chip ranking-filter-chip" data-ranking-filter="featured-authors">Featured Authors</span>
+      <button type="button" aria-pressed="false" class="chip ranking-filter-chip" data-ranking-filter="trending">Trending</button>
+      <button type="button" aria-pressed="false" class="chip ranking-filter-chip" data-ranking-filter="new-releases">New Releases</button>
+      <button type="button" aria-pressed="false" class="chip ranking-filter-chip" data-ranking-filter="upcoming-releases">Upcoming Releases</button>
+      <button type="button" aria-pressed="false" class="chip ranking-filter-chip" data-ranking-filter="featured-authors">Featured Authors</button>
     </div>
   </div>
 </details>
 
-  <button class="btn btn-primary" id="apply-filters-btn">Apply Filters</button>
-  <button class="btn btn-secondary" id="clear-filters-btn" style="width:100%; margin-top:0.75rem;">Clear Filters</button>
+      <div class="filter-actions">
+        <button type="button" class="btn btn-secondary" id="clear-filters-btn">Clear filters</button>
+        <button type="button" class="btn btn-primary" id="apply-filters-btn">Show books</button>
+      </div>
+    </div>
+  </details>
+  <div class="active-filter-list" id="active-filters" aria-label="Active filters" hidden></div>
 </aside>
 
     <section>
@@ -880,7 +910,7 @@ let featuredAuthorIds = new Set();
 
 const state = {
   authorQuery: "",
-searchType: "author",
+searchType: "all",
   genres: new Set(),
   subGenres: new Set(),
   vibes: new Set(),
@@ -994,7 +1024,6 @@ if (!featuredAuthors.length) {
     featuredAuthorIds = new Set(featuredAuthors.map(item => item.authorId));
 
     buildDynamicFilterChips();
-    attachFilterEvents();
     applyInitialUrlFilters();
     applyFilters();
 
@@ -1052,7 +1081,9 @@ buildChipGroup(
 
   values.forEach(value => {
 
-  const chip = document.createElement("span");
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.setAttribute("aria-pressed", "false");
   chip.className = "chip filter-chip";
   chip.dataset.type = type;
   chip.dataset.value = value;
@@ -1149,7 +1180,9 @@ function getSearchScore(book, query) {
   const target =
     state.searchType === "title-series"
       ? `${title} ${series}`.trim()
-      : `${author} ${contributors}`.trim();
+      : state.searchType === "author"
+        ? `${author} ${contributors}`.trim()
+        : `${title} ${series} ${author} ${contributors}`.trim();
 
   if (target === query) return 100;
   if (target.includes(query)) return 85;
@@ -1292,58 +1325,97 @@ function applyInitialUrlFilters() {
   applyRankingUrlFilter();
 }
 
+  const filterSets = {
+    genre: state.genres, subgenre: state.subGenres, vibe: state.vibes,
+    age: state.ageRanges, spice: state.spiceLevels, representation: state.representations,
+    format: state.formats, length: state.lengths
+  };
+
+  function syncFilterControls() {
+    const activeFilters = document.getElementById("active-filters");
+    activeFilters.replaceChildren();
+    const selected = [];
+    document.querySelectorAll(".filter-chip, .ranking-filter-chip").forEach(chip => {
+      const ranking = chip.dataset.rankingFilter;
+      const active = ranking
+        ? state.rankingFilter.has(ranking)
+        : filterSets[chip.dataset.type]?.has(chip.dataset.value);
+      chip.classList.toggle("active", Boolean(active));
+      chip.setAttribute("aria-pressed", String(Boolean(active)));
+      if (active) selected.push(chip);
+    });
+
+    selected.forEach(chip => {
+      const tag = document.createElement("button");
+      tag.type = "button";
+      tag.className = "active-filter-tag";
+      tag.setAttribute("aria-label", `Remove ${chip.textContent.trim()} filter`);
+      tag.append(document.createTextNode(chip.textContent.trim()));
+      const close = document.createElement("span");
+      close.textContent = "×";
+      close.setAttribute("aria-hidden", "true");
+      tag.appendChild(close);
+      tag.addEventListener("click", () => {
+        const ranking = chip.dataset.rankingFilter;
+        if (ranking) state.rankingFilter.delete(ranking);
+        else filterSets[chip.dataset.type]?.delete(chip.dataset.value);
+        applyFilters();
+        (document.querySelector("#active-filters button") || document.querySelector(".filter-panel-summary"))?.focus();
+      });
+      activeFilters.appendChild(tag);
+    });
+    activeFilters.hidden = !selected.length;
+    const count = document.getElementById("filter-count");
+    count.hidden = !selected.length;
+    count.textContent = String(selected.length);
+    count.setAttribute("aria-label", `${selected.length} active filters`);
+  }
+
   function attachFilterEvents() {
-  document.getElementById("apply-filters-btn").addEventListener("click", applyFilters);
-
-  document.getElementById("clear-filters-btn").addEventListener("click", clearFilters);
-
-  document.getElementById("author-search").addEventListener("input", (e) => {
-  state.authorQuery = normalizeForSearch(e.target.value);
-});
-
-document.querySelectorAll('input[name="search-type"]').forEach(radio => {
-  radio.addEventListener("change", (e) => {
-    state.searchType = e.target.value;
-
+    const panel = document.getElementById("filter-panel");
     const searchInput = document.getElementById("author-search");
-    searchInput.placeholder =
-  state.searchType === "title-series"
-    ? "Search title or series..."
-    : "Search author or contributor...";
-
-    applyFilters();
-  });
-});
-
-  document.getElementById("sort-select").addEventListener("change", (e) => {
-    state.sortBy = e.target.value;
-    applyFilters();
-  });
-
-  document.addEventListener("click", (e) => {
-    const chip = e.target.closest(".filter-chip");
-    if (chip) {
-      chip.classList.toggle("active");
-
-      const { type, value } = chip.dataset;
-
-      if (type === "genre") toggleSetValue(state.genres, value);
-      if (type === "subgenre") toggleSetValue(state.subGenres, value);
-      if (type === "vibe") toggleSetValue(state.vibes, value);
-      if (type === "age") toggleSetValue(state.ageRanges, value);
-      if (type === "spice") toggleSetValue(state.spiceLevels, value);
-      if (type === "representation") toggleSetValue(state.representations, value);
-      if (type === "format") toggleSetValue(state.formats, value);
-      if (type === "length") toggleSetValue(state.lengths, value);
-    }
-
-    const rankingFilterChip = e.target.closest(".ranking-filter-chip");
-    if (rankingFilterChip) {
-      rankingFilterChip.classList.toggle("active");
-      toggleSetValue(state.rankingFilter, rankingFilterChip.dataset.rankingFilter);
-    }
-  });
-}
+    document.getElementById("apply-filters-btn").addEventListener("click", () => {
+      state.authorQuery = normalizeForSearch(searchInput.value);
+      applyFilters();
+      panel.open = false;
+      panel.querySelector("summary").focus();
+    });
+    document.getElementById("clear-filters-btn").addEventListener("click", clearFilters);
+    document.getElementById("library-search-form").addEventListener("submit", event => {
+      event.preventDefault();
+      state.authorQuery = normalizeForSearch(searchInput.value);
+      applyFilters();
+      panel.open = false;
+    });
+    searchInput.addEventListener("input", () => {
+      if (!searchInput.value.trim() && state.authorQuery) {
+        state.authorQuery = "";
+        applyFilters();
+      }
+    });
+    document.querySelectorAll('input[name="search-type"]').forEach(radio => {
+      radio.addEventListener("change", event => {
+        state.searchType = event.target.value;
+        state.authorQuery = normalizeForSearch(searchInput.value);
+        searchInput.placeholder = state.searchType === "title-series"
+          ? "Search title or series..."
+          : state.searchType === "author" ? "Search author or contributor..." : "Title or author...";
+        applyFilters();
+      });
+    });
+    document.getElementById("sort-select").addEventListener("change", event => {
+      state.sortBy = event.target.value;
+      applyFilters();
+    });
+    panel.addEventListener("click", event => {
+      const chip = event.target.closest(".filter-chip, .ranking-filter-chip");
+      if (!chip) return;
+      const ranking = chip.dataset.rankingFilter;
+      if (ranking) toggleSetValue(state.rankingFilter, ranking);
+      else if (filterSets[chip.dataset.type]) toggleSetValue(filterSets[chip.dataset.type], chip.dataset.value);
+      applyFilters();
+    });
+  }
 
   function toggleSetValue(setObj, value) {
     if (setObj.has(value)) {
@@ -1364,14 +1436,14 @@ state.representations.clear();
 state.formats.clear();
 state.rankingFilter.clear();
 state.sortBy = "default";
-state.searchType = "author";
+state.searchType = "all";
 state.lengths.clear();
 
 document.getElementById("author-search").value = "";
 document.getElementById("sort-select").value = "default";
-document.querySelector('input[name="search-type"][value="author"]').checked = true;
+document.querySelector('input[name="search-type"][value="all"]').checked = true;
 document.getElementById("author-search").placeholder =
-  "Search author or contributor...";
+  "Title or author...";
 document.querySelectorAll(".chip").forEach(chip => chip.classList.remove("active"));
 
 page = 1;
@@ -1420,6 +1492,7 @@ book._searchScore = searchScore;
     const matchesSpice =
       state.spiceLevels.size === 0 || state.spiceLevels.has(spiceLevel);
 
+    const representations = Array.isArray(book.representation) ? book.representation.map(normalizeText) : splitCommaList(book.representation).map(normalizeText);
     const matchesRepresentation =
   state.representations.size === 0 ||
   representations.some(rep => state.representations.has(rep));
@@ -1474,6 +1547,7 @@ const matchesRankingFilter =
   page = 1;
   renderCase();
   updateResultsTop();
+  syncFilterControls();
 }
 
        
@@ -1834,6 +1908,7 @@ function updatePaginationControls() {
 }
 
   setupAccordionFilters();
+  attachFilterEvents();
   // Reflow the actual results area, not the outer viewport, so embedded and
   // sidebar-bearing layouts never crop covers. Height changes do not redraw.
   const shelfContainer = document.getElementById("bookshelf-inject");
