@@ -31,6 +31,30 @@ export function applyShelfLook(style:ShelfStyle,look:ShelfLook):ShelfStyle {
  // Style only: the reader's books, ornaments, preferences and Shelfling are never replaced.
  return {...style,finish:look.finish,wall:look.wall,trim:look.trim,lightStyle:look.lightStyle,lights:true};
 }
+// Complete presets reuse the original shelf materials and artwork. Materials are global;
+// the two coordinated ornaments replace only the currently selected section's decor.
+export const shelfThemes = [
+ {name:"Coquette Corner",finish:"Rose satin",wall:"Rose floral",trim:"Pearl ribbon",lightStyle:"Pink hearts",decor:["Satin bow","Peonies"]},
+ {name:"Lavender Haze",finish:"Lilac",wall:"Lavender floral",trim:"Lavender arch",lightStyle:"Pearl globes",decor:["Butterfly","Crystal"]},
+ {name:"Golden Hour",finish:"Honey oak",wall:"Amber weave",trim:"Rattan",lightStyle:"Warm fairy",decor:["Amber glass","Iced coffee"]},
+ {name:"Emerald Escape",finish:"Emerald",wall:"Tropical leaves",trim:"Gold inlay",lightStyle:"Warm strip",decor:["Plant","Golden bookend"]},
+ {name:"Midnight Muse",finish:"Midnight plum",wall:"Starry sky",trim:"Celestial",lightStyle:"Golden stars",decor:["Moon lamp","Crystal"]},
+ {name:"Cream & Cozy",finish:"Ivory",wall:"Natural linen",trim:"Cottage curve",lightStyle:"Warm fairy",decor:["Blanket","Bookish mug"]},
+ {...shelfLooks[0],decor:["Leather armchair","Brass desk lamp"]},
+ {...shelfLooks[1],decor:["Headphone stand","Vinyl records"]},
+ {...shelfLooks[2],decor:["Classic car","Mini sneaker"]},
+ {...shelfLooks[3],decor:["Chess pieces","Vintage globe"]},
+] as const satisfies readonly ({name:string;decor:readonly [DecorKind,DecorKind]}&Pick<ShelfStyle,"finish"|"wall"|"trim"|"lightStyle">)[];
+export type ShelfTheme = typeof shelfThemes[number];
+export function applyShelfTheme(style:ShelfStyle,theme:ShelfTheme,section:ShelfSection):ShelfStyle {
+ return {...style,finish:theme.finish,wall:theme.wall,trim:theme.trim,lightStyle:theme.lightStyle,lights:true,
+  decor:[...style.decor.filter(d=>d.section!==section),{kind:theme.decor[0],section,side:"left"},{kind:theme.decor[1],section,side:"right"}]};
+}
+export function isShelfTheme(style:ShelfStyle,theme:ShelfTheme,section:ShelfSection):boolean {
+ const decor=style.decor.filter(d=>d.section===section);
+ return style.finish===theme.finish&&style.wall===theme.wall&&style.trim===theme.trim&&style.lightStyle===theme.lightStyle&&style.lights&&
+  decor.length===2&&decor.some(d=>d.kind===theme.decor[0]&&d.side==="left")&&decor.some(d=>d.kind===theme.decor[1]&&d.side==="right");
+}
 export const defaultShelfStyle: ShelfStyle = {
   version:1,finish:"Walnut",wall:"Warm wood",trim:"Classic",lightStyle:"Warm fairy",lights:true,view:"shelf",
   decor:[{kind:"Plant",section:"Favorites",side:"left"},{kind:"Candle",section:"Want to Read",side:"right"}],

@@ -121,3 +121,23 @@ test("all 90 shelf companions have isolated beds or pads, valid crops and growin
  for(let i=1;i<5;i++)assert.ok(shelfPetScale(i)>shelfPetScale(i-1));
  assert.ok(shelfPetScale(1,true)<shelfPetScale(1));
 });
+
+test("all ten named shelf themes use valid original assets and preserve book order, pet and other sections",async()=>{
+ const {shelfThemes,applyShelfTheme,isShelfTheme,shelfSections}=await import("../lib/reading-shelf-style.ts");
+ assert.deepEqual(shelfThemes.map(t=>t.name),["Coquette Corner","Lavender Haze","Golden Hour","Emerald Escape","Midnight Muse","Cream & Cozy","The Study","Midnight Club","The Garage","The Gentleman"]);
+ const before=cleanShelfStyle({view:"list",lights:false,decor:[{kind:"Plant",section:"Favorites",side:"right"},{kind:"Candle",section:"Reading",side:"left"}],order:{Favorites:["a","b"],Reading:["c"]},pet:{key:"adopted",section:"Favorites",side:"left"}});
+ const snapshot=structuredClone(before);
+ for(const theme of shelfThemes) for(const section of shelfSections) {
+  const after=applyShelfTheme(before,theme,section);
+  assert.deepEqual(cleanShelfStyle(after),after);
+  assert.deepEqual(before,snapshot);
+  for(const k of ["order","pet","view","version"]) assert.deepEqual(after[k],before[k]);
+  assert.deepEqual(after.decor.filter(d=>d.section!==section),before.decor.filter(d=>d.section!==section));
+  assert.deepEqual(after.decor.filter(d=>d.section===section),[{kind:theme.decor[0],section,side:"left"},{kind:theme.decor[1],section,side:"right"}]);
+  assert.equal(isShelfTheme(after,theme,section),true);
+  assert.equal(isShelfTheme({...after,lights:false},theme,section),false);
+  assert.equal(isShelfTheme({...after,decor:after.decor.filter(d=>d.section!==section)},theme,section),false);
+  assert.deepEqual(applyShelfTheme(after,theme,section),after);
+  assert.equal(isShelfTheme({...after,finish:"Walnut"},theme,section),false);
+ }
+});

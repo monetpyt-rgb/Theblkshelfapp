@@ -8,7 +8,7 @@ import type {ReaderSession} from "@/lib/reader-auth";
 import {localDay} from "@/lib/reading-goals";
 import {modelFor,petAppearance,SHELFLING_CARE_CHANGED,type Shelfling,type ShelflingDashboard} from "@/lib/shelflings";
 import {Shelflings,shelfRpc} from "./shelflings";
-import {cleanShelfStyle,defaultShelfStyle,decorKinds,decorLimit,decorSprite,decorScale,lavenderGarlandSrc,shelfPetSprite,shelfPetScale,wallTexture,finishes,walls,trims,lightStyles,shelfLooks,applyShelfLook,shelfSections,orderBooks,moveBook,type ShelfSection,type ShelfStyle,type DecorKind} from "@/lib/reading-shelf-style";
+import {cleanShelfStyle,defaultShelfStyle,decorKinds,decorLimit,decorSprite,decorScale,lavenderGarlandSrc,shelfPetSprite,shelfPetScale,wallTexture,finishes,walls,trims,lightStyles,shelfThemes,applyShelfTheme,isShelfTheme,shelfSections,orderBooks,moveBook,type ShelfSection,type ShelfStyle,type ShelfTheme,type DecorKind} from "@/lib/reading-shelf-style";
 import "./reading-bookshelf.css";
 
 type Book={id:string;title:string;author:string;cover:string};
@@ -38,6 +38,17 @@ function Decor({kind}:{kind:DecorKind}) {
  const positionY=sprite.y*100/(sprite.atlasHeight-sprite.height);
  const ratio=sprite.width/sprite.height;
  return <span className="rb-decor" role="img" aria-label={kind} style={{backgroundImage:`url("${sprite.src}")`,backgroundSize:`${sprite.atlasWidth*100/sprite.width}% ${sprite.atlasHeight*100/sprite.height}%`,backgroundPosition:`${positionX}% ${positionY}%`,aspectRatio:ratio,"--rb-decor-ratio":ratio,"--rb-decor-scale":decorScale(kind),"--rb-decor-overhang":`${sprite.overhang*100/sprite.height}%`} as CSSProperties}/>;
+}
+function ThemeSample({theme}:{theme:ShelfTheme}) {
+ const palette=finishColors[theme.finish];
+ const vars={"--rb-wood":palette[0],"--rb-shadow":palette[1],"--rb-edge":palette[2],backgroundColor:palette[0],border:"3px solid "+palette[1],borderRadius:7,display:"block",width:"100%",overflow:"hidden",padding:3} as CSSProperties;
+ return <span aria-hidden="true" data-lights={theme.lightStyle} style={vars}>
+  <span className="rb-trim-sample" data-trim={theme.trim} style={{height:23,marginTop:0}}><span/></span>
+  <span className="rb-wall-swatch" data-wall={theme.wall} style={{backgroundColor:wallColors[theme.wall],display:"flex",alignItems:"flex-end",justifyContent:"space-evenly",gap:4,height:57,borderRadius:0,paddingInline:4}}>
+   {theme.decor.map(d=><span key={d} style={{display:"block",width:"38%",maxWidth:39}}><Decor kind={d}/></span>)}
+  </span>
+  <span className="rb-board" style={{display:"block",height:13,margin:0}}><span className="rb-lights">{Array.from({length:4},(_,i)=><i key={i}/>)}</span></span>
+ </span>;
 }
 function Pet({pet,clean=false,onCare}:{pet:Shelfling;clean?:boolean;onCare?:(pet:Shelfling)=>void}) {
  const m=modelFor(pet.species),a=petAppearance(pet),[reaction,react]=useState(0);
@@ -228,10 +239,11 @@ export function ReadingBookshelf({groups,session,onBook,onShareBook,ordinary,onD
    <DialogContent className="rb-dialog">
     <DialogHeader><DialogTitle>Style Your Shelf</DialogTitle><DialogDescription>Make your reading corner yours. Mix and match every detail. Your books and reading statuses stay the same.</DialogDescription></DialogHeader>
     <div className="rb-preview"><Scene groups={groups.filter(g=>g.section===group).map(g=>({...g,books:g.books.slice(0,6)}))} style={draft} pets={pets} onBook={()=>{}} clean/></div>
-    <div className="rb-tabs" role="group" aria-label="Shelf customization">{["Finish","Wall","Trim","Lights","Decor","Shelfling","Layout"].map(t=><button type="button" key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</div>
+    <div className="rb-tabs" style={{gridTemplateColumns:"repeat(4,minmax(0,1fr))"}} role="group" aria-label="Shelf customization">{["Finish","Wall","Trim","Lights","Decor","Shelfling","Layout","Themes"].map(t=><button type="button" key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</div>
     <div className="rb-editor-content">
      <label className="rb-select">Shelf section<select value={group} onChange={e=>setGroup(e.target.value as ShelfSection)}>{shelfSections.map(s=><option key={s} value={s}>{sectionLabel(s)}</option>)}</select></label>
-     {tab==="Finish"&&<><div className="rb-look-heading">Quick looks</div><div className="rb-swatches rb-look-picker">{shelfLooks.map(l=><button key={l.name} type="button" aria-pressed={draft.finish===l.finish&&draft.wall===l.wall&&draft.trim===l.trim&&draft.lightStyle===l.lightStyle&&draft.lights} onClick={()=>setDraft(d=>applyShelfLook(d,l))}><span className="rb-wall-swatch rb-look-sample" data-wall={l.wall} style={{backgroundColor:wallColors[l.wall],borderColor:finishColors[l.finish][0]}}><span style={{background:finishColors[l.finish][0]}}/></span>{l.name}</button>)}</div><div className="rb-look-heading">Choose a finish</div><div className="rb-swatches">{finishes.map(f=><button key={f} type="button" aria-pressed={draft.finish===f} onClick={()=>edit({finish:f})}><span className="rb-finish" style={{background:`linear-gradient(130deg,${finishColors[f][2]},${finishColors[f][0]},${finishColors[f][1]})`}}/>{f}</button>)}</div></>}
+     {tab==="Finish"&&<><div className="rb-look-heading">Choose a finish</div><div className="rb-swatches">{finishes.map(f=><button key={f} type="button" aria-pressed={draft.finish===f} onClick={()=>edit({finish:f})}><span className="rb-finish" style={{background:`linear-gradient(130deg,${finishColors[f][2]},${finishColors[f][0]},${finishColors[f][1]})`}}/>{f}</button>)}</div></>}
+     {tab==="Themes"&&<><p style={{fontSize:".8rem",lineHeight:1.4}}>Pick a theme to preview it. Materials change across your shelf; matching décor replaces the selected section’s décor. Your books, book order and Shelfling stay put.</p><div className="rb-swatches rb-look-picker" role="group" aria-label="Shelf themes">{shelfThemes.map(theme=><button key={theme.name} type="button" aria-pressed={isShelfTheme(draft,theme,group)} onClick={()=>setDraft(d=>applyShelfTheme(d,theme,group))}><ThemeSample theme={theme}/>{theme.name}</button>)}</div></>}
      {tab==="Wall"&&<div className="rb-swatches">{walls.map(w=><button key={w} type="button" aria-pressed={draft.wall===w} onClick={()=>edit({wall:w})}><span className="rb-wall-swatch" style={{backgroundColor:wallColors[w]}} data-wall={w}/>{w}</button>)}</div>}
      {tab==="Trim"&&<div className="rb-swatches rb-trim-picker">{trims.map(t=><button key={t} type="button" aria-pressed={draft.trim===t} onClick={()=>edit({trim:t})}><span className="rb-trim-sample" data-trim={t} style={{"--rb-wood":finishColors[draft.finish][0],"--rb-shadow":finishColors[draft.finish][1],"--rb-edge":finishColors[draft.finish][2]} as CSSProperties}><span/></span>{t}</button>)}</div>}
      {tab==="Lights"&&<><label className="rb-check"><input type="checkbox" checked={draft.lights} onChange={e=>edit({lights:e.target.checked})}/> Shelf lights</label><div className="rb-swatches rb-light-picker">{lightStyles.map(l=><button key={l} type="button" aria-pressed={draft.lightStyle===l&&draft.lights} onClick={()=>edit({lightStyle:l,lights:true})}><span className="rb-light-sample" data-lights={l}><span className="rb-lights" aria-hidden="true">{Array.from({length:5},(_,i)=><i key={i}/>)}</span></span>{l}</button>)}</div></>}
