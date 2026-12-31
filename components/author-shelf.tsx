@@ -115,7 +115,7 @@ function AuthorEmailLink({session,onLinked,authors,linked,embedded=false,initial
  {challenge&&<form onSubmit={verify} className="as-form"><label className="as-field">Six-digit verification code<input type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="000000" disabled={busy}/></label><small>Code expires after 10 minutes. Your reader login will not change.</small><Check label="Connect this author record to my current account. If it is already linked to another account, the BLK Shelf team must review it." value={confirmed} change={setConfirmed}/><button className="as-primary" disabled={busy||!confirmed||code.length!==6}>{busy?"Verifying…":"Verify & connect author account"}</button></form>}
  {error&&<p role="alert" className="as-error">{error}</p>}</div>:<small>{linked.length?"Each additional pen name needs separate email verification.":"Already an approved author? Verify your author email to connect your shelf."}</small>}</div>;
 }
-export function AuthorAccount({session,openAuthor,authors,startLinking=false}:{session:ReaderSession;openAuthor:(id:string,name:string)=>void;authors:PenName[];startLinking?:boolean}){
+export function AuthorAccount({session,openAuthor,authors,startLinking=false,onVerifiedAuthorChange}:{session:ReaderSession;openAuthor:(id:string,name:string)=>void;authors:PenName[];startLinking?:boolean;onVerifiedAuthorChange?:(verified:boolean)=>void}){
  const [profiles,setProfiles]=useState<PenName[]>([]),[selected,setSelected]=useState(""),[loading,setLoading]=useState(true),[err,setErr]=useState(""),[managerOpen,setManagerOpen]=useState(false),[profilesOpen,setProfilesOpen]=useState(startLinking);
  const requestId=useRef(0);
  async function loadProfiles(preferred?:string,claim=false){
@@ -131,6 +131,8 @@ export function AuthorAccount({session,openAuthor,authors,startLinking=false}:{s
    }
    if(requestId.current!==id)return;
    setProfiles(next);setSelected(current=>next.some(p=>p.id===(preferred||current))?(preferred||current):next[0]?.id||"");
+   // Only a verified association qualifies for the optional reader-profile setup.
+   onVerifiedAuthorChange?.(next.length>0);
    if(preferred&&next.some(p=>p.id===preferred)){setManagerOpen(true);setProfilesOpen(false);}
   }catch(e){if(requestId.current===id)setErr(errorText(e));}
   finally{if(requestId.current===id)setLoading(false);}
