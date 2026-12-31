@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
+import ts from "typescript";
 
 // Minimal DOM exercises the mirror-to-app bridge without network access.
 class Element {
@@ -159,4 +160,33 @@ test("native book sheet puts retailer links directly after Share and groups dist
  assert.ok(sheet.includes('target="_blank" rel="noopener noreferrer"'));
  const css=readFileSync(new URL("../app/globals.css",import.meta.url),"utf8");
  assert.match(css,/\.detail-favorite-actions\s*\{\s*display:grid;\s*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});
+
+test("native book details show the series in numeric order across authors, excluding duplicate and missing IDs", () => {
+  const source=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
+  const helpers=source.slice(source.indexOf("function seriesPosition("),source.indexOf("function RelatedBookRail("));
+  const compiled=ts.transpileModule(helpers,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+  const ctx={rows:[
+    {Book_ID:"seven",Series_Number:"7",Author_ID:"author-b"},
+    {Book_ID:"ten",Series_Number:"10",Author_ID:"author-a"},
+    {Book_ID:"one",Series_Number:"1",Author_ID:"author-a"},
+    {Book_ID:"two",Series_Number:2,Author_ID:"author-c"},
+    {Book_ID:"two",Series_Number:2,Author_ID:"author-c"},
+    {Book_ID:"prequel",Series_Number:0},
+    {Book_ID:"novella",Series_Number:1.5},
+    {Book_ID:"unnumbered",Series_Number:null},
+    {Book_ID:"invalid",Series_Number:"not a number"},
+    {Series_Number:3}
+  ],toBook:row=>row.Book_ID,result:null,positions:null};
+  vm.runInNewContext(compiled+"\nresult=orderSeriesBooks(rows); positions=[seriesPosition(null),seriesPosition(''),seriesPosition('1.5'),seriesPosition(-1)];",ctx);
+  assert.deepEqual(Array.from(ctx.result),["prequel","one","novella","two","seven","ten","invalid","unnumbered"]);
+  assert.deepEqual(Array.from(ctx.positions),[null,null,1.5,null]);
+  assert.ok(source.includes('"&Is_Live=eq.Yes&order=Series_Number.asc,Book_ID.asc"'));
+  assert.ok(source.includes('"&Is_Live=eq.Yes&Book_ID=neq."'));
+  assert.ok(source.includes('"&limit=4", 1)'));
+  const sheet=source.slice(source.indexOf('<Sheet open={Boolean(selectedBook)}'),source.indexOf('<Dialog open={Boolean(reviewBookId)}'));
+  assert.ok(sheet.indexOf('<RelatedBooks key=')>sheet.indexOf('Vibes & details'));
+  assert.ok(sheet.includes('onOpen={openBook}'));
+  assert.ok(source.includes('Current book')&&source.includes('Other Books by This Author'));
+  assert.ok(source.includes('series.length > 1')&&source.includes('other.length>0'));
 });
