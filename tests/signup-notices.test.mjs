@@ -53,3 +53,15 @@ const page = readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
 assert.match(page,/openAuth\("login",null,"author"\)/);
 assert.ok(page.indexOf("Connect approved author account")<page.indexOf("<MySpace key="));
 assert.ok(page.includes("No public reader profile is needed."));
+
+// Each mounted sibling must have a different, stable identity for this account.
+// Duplicate user-id keys made the reader and author sections remount on rerenders.
+const profile = page.slice(page.indexOf('function profileScreen('), page.indexOf('function closeReviewDialog('));
+const keyedSections = [...profile.matchAll(/<(MySpace|AuthorAccount|ShelflingReminder|ReaderProfile)\s+key=\{([^}]+)\}/g)];
+assert.equal(keyedSections.length,4);
+assert.equal(new Set(keyedSections.map(match=>match[2])).size,4,'My Shelf siblings must never share React keys');
+assert.ok(keyedSections.every(match=>match[2].includes('readerSession.user.id')),'reset profile state if the signed-in account changes');
+assert.ok(profile.indexOf('<MySpace key=')<profile.indexOf('<AuthorAccount key='),'reader profile comes before author management');
+assert.match(profile,/offerReaderProfile=\{active&&verifiedAuthorUserId===readerSession.user.id&&!authDialogOpen\}/,'hidden retained screens must not show the author opt-in modal');
+assert.match(page,/case "profile": return profileScreen\(item.id===visible.id\)/);
+console.log('My Shelf loading and author opt-in regression checks passed.');
