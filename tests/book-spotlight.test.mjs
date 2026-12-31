@@ -183,10 +183,22 @@ test("native book details show the series in numeric order across authors, exclu
   assert.deepEqual(Array.from(ctx.positions),[null,null,1.5,null]);
   assert.ok(source.includes('"&Is_Live=eq.Yes&order=Series_Number.asc,Book_ID.asc"'));
   assert.ok(source.includes('"&Is_Live=eq.Yes&Book_ID=neq."'));
-  assert.ok(source.includes('"&limit=4", 1)'));
+  assert.ok(source.includes('"&order=Book_ID.asc", Infinity)'));
+  assert.ok(source.includes("setOther(orderOtherBooks(rows,book.id))"));
   const sheet=source.slice(source.indexOf('<Sheet open={Boolean(selectedBook)}'),source.indexOf('<Dialog open={Boolean(reviewBookId)}'));
   assert.ok(sheet.indexOf('<RelatedBooks key=')>sheet.indexOf('Vibes & details'));
   assert.ok(sheet.includes('onOpen={openBook}'));
   assert.ok(source.includes('Current book')&&source.includes('Other Books by This Author'));
   assert.ok(source.includes('series.length > 1')&&source.includes('other.length>0'));
+});
+
+
+test("other books show the newest four dated releases and never repeat the current book",()=>{
+  const source=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
+  const helpers=source.slice(source.indexOf("function orderOtherBooks("),source.indexOf("function RelatedBookRail("));
+  const compiled=ts.transpileModule(helpers,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+  const row=(Book_ID,date)=>({Book_ID,"Release/Expected_Release_Date":date});
+  const ctx={rows:[row("older","2024-10-21"),row("current","2026-12-31"),row("recent4","2026-09-21"),row("recent1","2026-12-25"),row("undated",null),row("recent3","2026-10-22"),row("recent2","2026-11-26"),row("recent2","2026-11-26")],toBook:row=>row.Book_ID,dateValue:value=>{const date=new Date(value);return Number.isNaN(date.getTime())?null:date;},result:null};
+  vm.runInNewContext(compiled+"\nresult=orderOtherBooks(rows,'current');",ctx);
+  assert.deepEqual(Array.from(ctx.result),["recent1","recent2","recent3","recent4"]);
 });
