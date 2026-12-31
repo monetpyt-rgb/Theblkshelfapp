@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUp, Check, ChevronRight, Copy, Heart, Music2, Pencil, Plus, Share2, X } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { readerApi } from "@/lib/reader-api-client";
 import type { ReaderSession } from "@/lib/reader-auth";
 import { blank, palettes, patterns, fonts, music, linkFor, safeSettings, profileIssues, ProfileFieldError, type ProfileIssue, type Space, type Settings, type Owner, type Shared, type Mode } from "@/lib/shelfspace";
@@ -351,12 +352,34 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
   </div>;
 }
 
-export function MySpace({session,catalog,openReader}:{session:ReaderSession;catalog:Catalog;openReader:(handle:string)=>void}) {
+export function MySpace({session,catalog,openReader,offerReaderProfile=false}:{session:ReaderSession;catalog:Catalog;openReader:(handle:string)=>void;offerReaderProfile?:boolean}) {
   const [data,setData]=useState<Owner|null|undefined>(undefined);
   const [editing,edit]=useState(false);
   const [error,say]=useState("");
   const [revision,retry]=useState(0);
   const [notice,notify]=useState("");
+  const [offerOpen,setOfferOpen]=useState(false);
+  const [offerHandled,setOfferHandled]=useState(false);
+  const offerKey="blk-reader-profile-offer-v1:"+session.user.id;
+  const sectionRef=useRef<HTMLElement>(null);
+  const scrollToEditor=useRef(false);
+  useEffect(()=>{
+    if (!offerReaderProfile || data!==null || error || editing || offerHandled) return;
+    try { if (localStorage.getItem(offerKey)==="handled") {setOfferHandled(true);return;} } catch {}
+    setOfferOpen(true);
+  },[offerReaderProfile,data,error,editing,offerHandled,offerKey]);
+  function finishOffer(accept:boolean) {
+    setOfferOpen(false);
+    setOfferHandled(true);
+    try { localStorage.setItem(offerKey,"handled"); } catch {}
+    if(accept){notify("");scrollToEditor.current=true;edit(true);}
+  }
+  useEffect(()=>{
+    if(editing&&scrollToEditor.current){
+      scrollToEditor.current=false;
+      sectionRef.current?.scrollIntoView({block:"start",behavior:"smooth"});
+    }
+  },[editing]);
   useEffect(()=>{
     let active=true;
     say("");
@@ -365,7 +388,21 @@ export function MySpace({session,catalog,openReader}:{session:ReaderSession;cata
     return ()=>{active=false;};
   },[session.user.id,revision]);
   const url=data ? linkFor(data) : "";
-  return <section className="ss" aria-label="My Shelf">
+  return <section className="ss" aria-label="My Shelf" ref={sectionRef}>
+    <Dialog open={offerOpen&&offerReaderProfile&&data===null&&!error&&!editing} onOpenChange={open=>{if(!open)finishOffer(false);}}>
+      <DialogContent className="reader-auth-dialog">
+        <DialogHeader>
+          <DialogTitle>Author account connected!</DialogTitle>
+          <DialogDescription>Would you like to use this email to also create a reader profile? You can manage both shelves with the same login. No second account is needed.</DialogDescription>
+        </DialogHeader>
+        <div className="auth-form">
+          <p className="auth-footnote"><strong>{session.user.email}</strong> · Your email will stay private.</p>
+          <button type="button" className="auth-submit" onClick={()=>finishOffer(true)}>Yes, set up my reader profile</button>
+          <button type="button" className="auth-resend-button" onClick={()=>finishOffer(false)}>Not now</button>
+        </div>
+        <p className="auth-footnote">Your Author Shelf is ready either way. You can create your reader profile later from My Shelf.</p>
+      </DialogContent>
+    </Dialog>
     {error ? <p role="alert">{error} <button type="button" className="ss-btn" onClick={()=>retry(v=>v+1)}>Try again</button></p>:
       data===undefined?<p role="status">Opening profile…</p>:
       editing?<Editor original={data} catalog={catalog} session={session} cancel={()=>edit(false)} done={v=>{
@@ -375,7 +412,7 @@ export function MySpace({session,catalog,openReader}:{session:ReaderSession;cata
       <>
         <div className="ss-heading"><div><p className="eyebrow">{data?modes[data.visibility]:"Private by default"}</p>
           <h2>My Shelf</h2></div>
-          <button className="ss-btn ss-primary" type="button" onClick={()=>{notify("");edit(true);}}><Pencil size={15}/>{data?"Edit":"Create"}</button>
+          <button className="ss-btn ss-primary" type="button" onClick={()=>{notify("");edit(true);}}><Pencil size={15}/>{data?"Edit":offerReaderProfile?"Create reader profile":"Create"}</button>
         </div>
         {notice && <p role="status">{notice}</p>}
         {url && <Share key={url} url={url}/>}
