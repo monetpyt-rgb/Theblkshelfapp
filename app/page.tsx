@@ -42,7 +42,7 @@ type RawBook = {
   Book_ID?: string; Author_ID?: string; Author_Name?: string; Title?: string; CoverImagePath?: string;
   Genre?: string; Sub_Genres?: string; Vibes?: string; Spice_Level?: string; Age_Range?: string;
   "Release/Expected_Release_Date"?: string; Representation?: string; Word_Count?: number | null;
-  Page_Count?: number | null; Series_Name?: string | null; Available_Formats?: string; Description?: string;
+  Page_Count?: number | null; Series_Name?: string | null; Series_Number?: number | string | null; Available_Formats?: string; Description?: string;
   Website_Link?: string; Amazon_Link?: string; BN_Link?: string; Bookfunnel_Link?: string;
   Kobo_Link?: string; Apple_Books_Link?: string; Other_Link?: string; Audiobook_Link?: string;
 };
@@ -52,7 +52,7 @@ type RawRanking = { Book_ID?: string; Rank?: number; Week_Key?: string };
 type Book = {
   id: string; authorId: string; author: string; title: string; cover: string; genre: string;
   subGenres: string[]; vibes: string[]; spice: string; ageRange: string; releaseDate: string;
-  representation: string; formats: string;
+  representation: string; formats: string; seriesNumber?: number | null;
 };
 type BookDetail = Book & {
   description: string; pageCount?: number | null; wordCount?: number | null; seriesName?: string | null;
@@ -236,7 +236,7 @@ function toBook(row: RawBook): Book {
     title: row.Title || "Untitled", cover: coverUrl(row.CoverImagePath), genre: row.Genre || "Book",
     subGenres: list(row.Sub_Genres), vibes: list(row.Vibes), spice: row.Spice_Level || "",
     ageRange: row.Age_Range || "", releaseDate: row["Release/Expected_Release_Date"] || "",
-    representation: row.Representation || "", formats: row.Available_Formats || "",
+    representation: row.Representation || "", formats: row.Available_Formats || "", seriesNumber: seriesPosition(row.Series_Number),
   };
 }
 function toDetail(row: RawBook): BookDetail {
@@ -294,6 +294,73 @@ function dateLabel(value: string) {
   const date = dateValue(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value);
   return date ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(date) : "";
 }
+type RelatedBooksResult = Book[] | "loading" | "error";
+
+function seriesPosition(value: RawBook["Series_Number"]): number | null {
+  if (value == null || String(value).trim() === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? number : null;
+}
+
+function orderSeriesBooks(rows: RawBook[]): Book[] {
+  // Match the website's cross-author series grouping; do not guess missing positions.
+  const unique = new Map(rows.map(row => [row.Book_ID, row]));
+  return Array.from(unique.values()).filter(row => Boolean(row.Book_ID)).sort((a, b) => {
+    const first = seriesPosition(a.Series_Number) ?? Infinity;
+    const second = seriesPosition(b.Series_Number) ?? Infinity;
+    if (first !== second) return first - second;
+    return String(a["Release/Expected_Release_Date"] || "").localeCompare(String(b["Release/Expected_Release_Date"] || "")) || String(a.Book_ID).localeCompare(String(b.Book_ID));
+  }).map(toBook);
+}
+
+function RelatedBookRail({items, currentId, series, onOpen}: {items: Book[]; currentId: string; series?: boolean; onOpen: (book: Book) => void}) {
+  return <ul className="flex list-none gap-3 overflow-x-auto pb-2" aria-label={series ? "Books in series order" : "Other books by this author"} tabIndex={0}>
+    {items.map(item => {
+      const current = item.id === currentId;
+      const subtitle = series && item.seriesNumber != null ? "Book " + item.seriesNumber : dateLabel(item.releaseDate);
+      const content = <><img className="aspect-[2/3] w-full rounded-md object-contain" src={item.cover} alt="" loading="lazy" onError={event=>{if(event.currentTarget.src!==DEFAULT_COVER)event.currentTarget.src=DEFAULT_COVER;}}/><strong className="mt-2 block break-words text-sm leading-snug">{item.title}</strong>{subtitle && <span className="mt-1 block text-xs text-[#dccbbb]">{subtitle}</span>}{current && <span className="mt-2 inline-block rounded-full bg-[#f1c37d] px-2 py-1 text-xs font-semibold text-[#27180e]">Current book</span>}</>;
+      return <li key={item.id} className="w-[clamp(7.5rem,36vw,10rem)] shrink-0" aria-current={current ? "true" : undefined}>
+        {current ? <div className="h-full rounded-xl border border-[#e1af69] bg-[#35281c] p-2">{content}</div> : <button type="button" className="h-full w-full rounded-xl border border-[#81664b] bg-[#30231b] p-2 text-left text-[#f5eae0] hover:border-[#e1af69] focus-visible:ring-2 focus-visible:ring-[#e1af69]" aria-label={"Open " + item.title + (series && item.seriesNumber != null ? ", book " + item.seriesNumber : "")} onClick={()=>onOpen(item)}>{content}</button>}
+      </li>;
+    })}
+  </ul>;
+}
+
+function RelatedBooks({book,onOpen,onAuthor}: {book: BookDetail; onOpen:(book:Book)=>void; onAuthor:()=>void}) {
+  const [series,setSeries] = useState<RelatedBooksResult>(book.seriesName?.trim() ? "loading" : []);
+  const [other,setOther] = useState<RelatedBooksResult>(book.authorId ? "loading" : []);
+  const [seriesRetry,retrySeries] = useState(0);
+  const [authorRetry,retryAuthor] = useState(0);
+  useEffect(()=>{
+    if (!book.seriesName?.trim()) {setSeries([]);return;}
+    let active = true;
+    setSeries("loading");
+    fetchPaged<RawBook>("public_books?select=*&Series_Name=eq." + encodeURIComponent(book.seriesName) + "&Is_Live=eq.Yes&order=Series_Number.asc,Book_ID.asc", Infinity)
+      .then(rows=>{if(active)setSeries(orderSeriesBooks(rows));})
+      .catch(()=>{if(active)setSeries("error");});
+    return ()=>{active=false;};
+  },[book.id,book.seriesName,seriesRetry]);
+  useEffect(()=>{
+    if (!book.authorId) {setOther([]);return;}
+    let active = true;
+    setOther("loading");
+    fetchPaged<RawBook>("public_books?select=*&Author_ID=eq." + encodeURIComponent(book.authorId) + "&Is_Live=eq.Yes&Book_ID=neq." + encodeURIComponent(book.id) + "&limit=4", 1)
+      .then(rows=>{if(active)setOther(Array.from(new Map(rows.filter(row=>row.Book_ID && row.Book_ID!==book.id).map(row=>[row.Book_ID,row])).values()).map(toBook).slice(0,4));})
+      .catch(()=>{if(active)setOther("error");});
+    return ()=>{active=false;};
+  },[book.id,book.authorId,authorRetry]);
+  return <>
+    {book.seriesName?.trim() && (!Array.isArray(series) || series.length > 1) && <section className="detail-section" aria-label="Books in this series">
+      <h3>{book.seriesName}</h3>
+      {series === "loading" ? <p role="status">Loading series…</p> : series === "error" ? <p role="alert">Couldn't load the series. <button type="button" className="text-action" onClick={()=>retrySeries(n=>n+1)}>Try again</button></p> : <><p className="mb-3 text-sm text-[#dccbbb]">Read the series in order.</p><RelatedBookRail items={series} currentId={book.id} series onOpen={onOpen}/></>}
+    </section>}
+    {book.authorId && (!Array.isArray(other) || other.length>0) && <section className="detail-section" aria-label="Other books by this author">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h3>Other Books by This Author</h3><button type="button" className="text-action" onClick={onAuthor}>View author <ChevronRight size={16}/></button></div>
+      {other === "loading" ? <p role="status">Loading other books…</p> : other === "error" ? <p role="alert">Couldn't load other books. <button type="button" className="text-action" onClick={()=>retryAuthor(n=>n+1)}>Try again</button></p> : <RelatedBookRail items={other} currentId={book.id} onOpen={onOpen}/>}
+    </section>}
+  </>;
+}
+
 function currentMonthKey() {
   const now = new Date();
   const year = now.getFullYear();
@@ -1225,6 +1292,7 @@ export default function BlkShelfApp() {
               {activeDetail.description ? <section className="detail-section"><h3>About this book</h3><p>{activeDetail.description}</p></section> : null}
               <section className="detail-section"><h3>Vibes & details</h3><div className="detail-tags">{[...activeDetail.vibes, ...activeDetail.subGenres, activeDetail.spice, activeDetail.ageRange, activeDetail.representation].filter(Boolean).map((tag) => <span key={tag}>{tag}</span>)}</div><dl className="detail-facts">{activeDetail.seriesName ? <><dt>Series</dt><dd>{activeDetail.seriesName}</dd></> : null}{activeDetail.formats ? <><dt>Formats</dt><dd>{activeDetail.formats}</dd></> : null}{activeDetail.pageCount ? <><dt>Length</dt><dd>{activeDetail.pageCount} pages</dd></> : null}</dl></section>
             </>}
+            {detail?.id===activeDetail.id && !detailLoading && <RelatedBooks key={"related:"+activeDetail.id} book={activeDetail} onOpen={openBook} onAuthor={()=>openEmbeddedPage(activeDetail.author, `/mirror/author.html?id=${encodeURIComponent(activeDetail.authorId)}&source=app`)}/>}
             <BookReviews key={`${activeDetail.id}-${readerSession?.user.id || "public"}`} bookId={activeDetail.id} session={readerSession} onLogin={() => openAuth("login")} onProfile={() => { setView("profile"); }} onReader={openReader} />
           </div>
         </div> : null}
