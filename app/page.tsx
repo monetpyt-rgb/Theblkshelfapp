@@ -313,6 +313,15 @@ function orderSeriesBooks(rows: RawBook[]): Book[] {
   }).map(toBook);
 }
 
+function orderOtherBooks(rows: RawBook[], currentId: string): Book[] {
+  const unique = new Map(rows.filter(row=>row.Book_ID && row.Book_ID!==currentId).map(row=>[row.Book_ID,row]));
+  const dateFor = (row: RawBook) => dateValue(row["Release/Expected_Release_Date"] || "")?.getTime() ?? -Infinity;
+  return Array.from(unique.values()).sort((a,b)=>{
+    const first = dateFor(a), second = dateFor(b);
+    return first===second ? String(a.Book_ID).localeCompare(String(b.Book_ID)) : second-first;
+  }).slice(0,4).map(toBook);
+}
+
 function RelatedBookRail({items, currentId, series, onOpen}: {items: Book[]; currentId: string; series?: boolean; onOpen: (book: Book) => void}) {
   return <ul className="flex list-none gap-3 overflow-x-auto pb-2" aria-label={series ? "Books in series order" : "Other books by this author"} tabIndex={0}>
     {items.map(item => {
@@ -344,8 +353,8 @@ function RelatedBooks({book,onOpen,onAuthor}: {book: BookDetail; onOpen:(book:Bo
     if (!book.authorId) {setOther([]);return;}
     let active = true;
     setOther("loading");
-    fetchPaged<RawBook>("public_books?select=*&Author_ID=eq." + encodeURIComponent(book.authorId) + "&Is_Live=eq.Yes&Book_ID=neq." + encodeURIComponent(book.id) + "&limit=4", 1)
-      .then(rows=>{if(active)setOther(Array.from(new Map(rows.filter(row=>row.Book_ID && row.Book_ID!==book.id).map(row=>[row.Book_ID,row])).values()).map(toBook).slice(0,4));})
+    fetchPaged<RawBook>("public_books?select=*&Author_ID=eq." + encodeURIComponent(book.authorId) + "&Is_Live=eq.Yes&Book_ID=neq." + encodeURIComponent(book.id) + "&order=Book_ID.asc", Infinity)
+      .then(rows=>{if(active)setOther(orderOtherBooks(rows,book.id));})
       .catch(()=>{if(active)setOther("error");});
     return ()=>{active=false;};
   },[book.id,book.authorId,authorRetry]);
