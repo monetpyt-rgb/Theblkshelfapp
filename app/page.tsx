@@ -444,6 +444,7 @@ export default function BlkShelfApp() {
   const authRestoring = useRef(true);
   const recoveryActive = useRef(false);
   const [authDialogOpen, setAuthDialogOpen] = useState(false);
+  const [authPurpose, setAuthPurpose] = useState<"reader" | "author">("reader");
   const [authMode, setAuthMode] = useState<"login" | "signup" | "forgot" | "reset">("signup");
   const [authName, setAuthName] = useState("");
   const [authEmail, setAuthEmail] = useState("");
@@ -730,7 +731,8 @@ export default function BlkShelfApp() {
   function applyShelfData(data: ShelfData) { setShelf(data.shelf); setFavorites(data.favorites); }
   function openDiscover() { setView("discover"); }
 
-  function openAuth(mode: "login" | "signup" = "signup", action: PendingShelfAction | null = null) {
+  function openAuth(mode: "login" | "signup" = "signup", action: PendingShelfAction | null = null, purpose: "reader" | "author" = "reader") {
+    setAuthPurpose(purpose);
     setAuthMode(mode);
     setPendingShelfAction(action);
     setPendingAuthorAction(null);
@@ -890,6 +892,7 @@ export default function BlkShelfApp() {
   }
 
   async function handleSignOut() {
+    setAuthPurpose("reader");
     await disconnectDraftDevice(readerSession);
     await signOutReader(readerSession);
     setReaderSession(null);
@@ -1064,13 +1067,14 @@ export default function BlkShelfApp() {
   function profileScreen() {
     return <section className="screen-section profile-screen">
       <ProfileSearch session={readerSession} open={openReader}/>
+      {readerSession ? <AuthorAccount key={readerSession.user.id} session={readerSession} authors={authors} startLinking={authPurpose==="author"} openAuthor={(id,name)=>openEmbeddedPage(name, `/mirror/author.html?id=${encodeURIComponent(id)}&source=app`)} /> : authReady ? <section className="as-account" aria-label="Author account access"><button type="button" className="as-outline" onClick={()=>openAuth("login",null,"author")}><LockKeyhole size={16}/> Connect approved author account</button><small>Already an approved author? Sign in or create a secure login to verify your author record. No public reader profile is needed.</small></section> : null}
       {readerSession ? <MySpace key={readerSession.user.id} session={readerSession} catalog={spaceCatalog} openReader={openReader}/> :
         <div className="profile-hero"><img src={LOGO} alt="The BLK Shelf seal" /><p className="eyebrow">The BLK Shelf</p><h1>My Shelf</h1><p>Sign in to design a reader profile, pick your Top 5 and share a song.</p></div>}
       <div className="reader-account-card">
         {!authReady ? <><div className="account-icon"><LoaderCircle size={23} className="spin" /></div><div className="account-copy"><strong>Checking your account…</strong><p>Getting your shelf ready.</p></div></> : readerSession ? <><div className="account-avatar">{readerDisplayName(readerSession).charAt(0).toUpperCase()}</div><div className="account-copy"><span>Reader account</span><strong>{readerDisplayName(readerSession)}</strong><p>{readerSession.user.email}</p></div><button type="button" className="account-quiet-button" onClick={() => void handleSignOut()}><LogOut size={16} /> Log out</button></> : <><div className="account-icon"><Star size={23} /></div><div className="account-copy"><span>Reader account</span><strong>Save your next favorite</strong><p>Build a shelf that follows you everywhere.</p></div><div className="account-actions"><button type="button" className="primary-button" onClick={() => openAuth("signup")}><UserRound size={16} /> Create account</button><button type="button" className="account-quiet-button" onClick={() => openAuth("login")}><LogIn size={16} /> Log in</button></div></>}
       </div>
       {readerSession && <ShelflingReminder key={readerSession.user.id} session={readerSession}/>}
-      {readerSession ? <><AuthorAccount key={readerSession.user.id} session={readerSession} authors={authors} openAuthor={(id,name)=>openEmbeddedPage(name, `/mirror/author.html?id=${encodeURIComponent(id)}&source=app`)} /></> : null}
+
       {readerSession ? <ReaderProfile key={readerSession.user.id} session={readerSession} books={books} refreshKey={profileRevision} onReview={setReviewBookId} /> : null}
       <div className="profile-links">
         <button type="button" onClick={() => openEmbeddedPage("The BLK Shelf", "/mirror/index.html")}><span><strong>Full site</strong><small>Visit The BLK Shelf website</small></span><ChevronRight size={18} /></button>
@@ -1226,12 +1230,12 @@ export default function BlkShelfApp() {
     <Dialog open={Boolean(reviewBookId)} onOpenChange={(open) => { if (!open) closeReviewDialog(); }}><DialogContent className="reader-auth-dialog review-dialog"><DialogHeader><DialogTitle>{books.find((book) => book.id === reviewBookId)?.title || "Book reactions & reviews"}</DialogTitle><DialogDescription>Ratings and reviews from readers of The BLK Shelf.</DialogDescription></DialogHeader>{reviewBookId ? <BookReviews key={`${reviewBookId}-${readerSession?.user.id || "public"}`} bookId={reviewBookId} session={readerSession} onLogin={() => openAuth("login")} onProfile={() => { closeReviewDialog(); setView("profile"); }} onReader={handle=>{closeReviewDialog();openReader(handle);}} /> : null}</DialogContent></Dialog>
     <Dialog open={Boolean(manageBookId)} onOpenChange={(open) => { if (!open) setManageBookId(null); }}><DialogContent className="reader-auth-dialog shelf-manager-dialog"><DialogHeader><DialogTitle>{books.find((book) => book.id === manageBookId)?.title || "Save this book"}</DialogTitle><DialogDescription>Keep Favorites and your reading progress together.</DialogDescription></DialogHeader>{manageBookId ? <div className="social-open-actions"><button type="button" className={`detail-favorite ${favorites.includes(manageBookId) ? "is-saved" : ""}`} aria-pressed={favorites.includes(manageBookId)} onClick={() => { const bookId = manageBookId; setManageBookId(null); void persistShelfAction({ bookId, favorite: !favorites.includes(bookId) }); }}><Heart size={19} fill={favorites.includes(manageBookId) ? "currentColor" : "none"} />{favorites.includes(manageBookId) ? "Remove from Favorites" : "Add to Favorites"}</button><div className="shelf-manager-selection"><label htmlFor="manage-shelf-status">Reading status</label><ShelfPicker id="manage-shelf-status" title={books.find((book) => book.id === manageBookId)?.title || "this book"} status={shelf[manageBookId]} onChange={(value) => { const bookId = manageBookId; setManageBookId(null); void persistShelfAction({ bookId, status: value === "remove" ? null : value as ShelfStatus }); }} /></div></div> : null}</DialogContent></Dialog>
     <Dialog open={Boolean(socialLink)} onOpenChange={(open) => { if (!open) setSocialLink(null); }}><DialogContent className="reader-auth-dialog"><DialogHeader><DialogTitle>Open {socialLink?.label}</DialogTitle><DialogDescription>Your phone may open the installed app. If it doesn’t, this link opens the same profile in your browser.</DialogDescription></DialogHeader>{socialLink ? <div className="social-open-actions"><a className="primary-button" href={socialLink.url} target="_blank" rel="noopener noreferrer">Open {socialLink.label} (app or browser)</a><button type="button" className="account-quiet-button" onClick={() => { void navigator.clipboard.writeText(socialLink.url).then(() => toast.success("Profile link copied"), () => toast.error("Couldn't copy the link. Please open it instead.")); }}>Copy profile link</button></div> : null}</DialogContent></Dialog>
-    <Dialog open={authDialogOpen} onOpenChange={(open) => { if (!open && (authBusy || recoveryActive.current)) return; setAuthDialogOpen(open); if (!open) setPendingShelfAction(null); }}>
+    <Dialog open={authDialogOpen} onOpenChange={(open) => { if (!open && (authBusy || recoveryActive.current)) return; setAuthDialogOpen(open); if (!open) { setPendingShelfAction(null); setAuthPurpose("reader"); } }}>
       <DialogContent className="reader-auth-dialog">
         <DialogHeader>
           <div className="auth-mark"><LockKeyhole size={22} /></div>
-          <DialogTitle>{authMode === "reset" ? "Choose a new password" : authMode === "forgot" ? "Reset your password" : authMode === "signup" ? "Create your reader account" : "Welcome back"}</DialogTitle>
-          <DialogDescription>{authMode === "reset" ? "Choose a new password for your existing reader account." : authMode === "forgot" ? "Enter your account email to receive a secure reset link." : authMode === "signup" ? "Save books, build your Favorites, and keep your shelf on every device." : "Log in to pick up right where you left off."}</DialogDescription>
+          <DialogTitle>{authMode === "reset" ? "Choose a new password" : authMode === "forgot" ? "Reset your password" : authPurpose === "author" ? authMode === "signup" ? "Create your secure author login" : "Connect your author account" : authMode === "signup" ? "Create your reader account" : "Welcome back"}</DialogTitle>
+          <DialogDescription>{authMode === "reset" ? "Choose a new password for your existing reader account." : authMode === "forgot" ? "Enter your account email to receive a secure reset link." : authPurpose === "author" ? "Sign in or create an account, then verify your approved author record. You do not need to create a public reader profile." : authMode === "signup" ? "Save books, build your Favorites, and keep your shelf on every device." : "Log in to pick up right where you left off."}</DialogDescription>
         </DialogHeader>
         {authMode === "login" || authMode === "signup" ? <div className="auth-mode-switch" role="group" aria-label="Account action">
           <button type="button" disabled={authBusy || resendBusy} className={authMode === "signup" ? "active" : ""} onClick={() => { setAuthMode("signup"); setAuthError(""); setAuthNotice(""); }}>Create account</button>
@@ -1239,7 +1243,7 @@ export default function BlkShelfApp() {
         </div> : null}
         <form className="auth-form" onSubmit={submitAuth}>
           {authMode === "signup" ? <label><span>Name</span><input value={authName} onChange={(event) => setAuthName(event.target.value)} autoComplete="name" placeholder="Your name" /></label> : null}
-          {authMode !== "reset" ? <label><span>Email</span><input type="email" disabled={resendBusy || authBusy} value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} autoComplete="email" placeholder="reader@email.com" /></label> : null}
+          {authMode !== "reset" ? <label><span>Email</span><input type="email" disabled={resendBusy || authBusy} value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} autoComplete="email" placeholder={authPurpose==="author"?"you@example.com":"reader@email.com"} /></label> : null}
           {authMode !== "forgot" ? <PasswordField key={authMode} label={authMode === "reset" ? "New password" : "Password"} disabled={authBusy} value={authPassword} onChange={setAuthPassword} autoComplete={authMode === "login" ? "current-password" : "new-password"} placeholder="At least 8 characters" /> : null}
           {authMode === "reset" ? <PasswordField label="Confirm new password" disabled={authBusy} value={authConfirmPassword} onChange={setAuthConfirmPassword} autoComplete="new-password" placeholder="Repeat your new password" /> : null}
           {authMode === "login" ? <button className="auth-resend-button" type="button" disabled={authBusy || resendBusy} onClick={() => { setAuthMode("forgot"); setAuthPassword(""); setAuthError(""); setAuthNotice(""); }}>Forgot password?</button> : null}
@@ -1250,7 +1254,7 @@ export default function BlkShelfApp() {
           {authMode === "reset" ? <button type="button" className="auth-resend-button" disabled={authBusy} onClick={cancelRecovery}>Cancel and request a new link</button> : null}
         </form>
         {authMode === "login" ? <div className="auth-resend"><p>Still waiting for your confirmation email? Enter the email you signed up with above.</p><button type="button" className="auth-resend-button" disabled={authBusy || resendBusy || resendSeconds > 0 || !authEmail.trim()} onClick={() => void resendConfirmation()}>{resendBusy ? <><LoaderCircle size={17} className="spin" /> Sending…</> : resendSeconds > 0 ? `Resend confirmation email (${resendSeconds}s)` : "Resend confirmation email"}</button></div> : null}
-        <p className="auth-footnote">Browsing stays public. Log in to save books, react to them, or publish a review.</p>
+        <p className="auth-footnote">{authPurpose==="author"?"Only verified, approved author records can be connected.":"Browsing stays public. Log in to save books, react to them, or publish a review."}</p>
       </DialogContent>
     </Dialog>
     <Toaster position="top-center" />
