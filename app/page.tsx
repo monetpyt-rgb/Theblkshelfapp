@@ -29,8 +29,8 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase-config";
 
 function HomeWebsiteFooter() {
   const groups = [
-    { title: "Explore", links: [{"href":"https://www.theblkshelf.com/index.html","label":"Home"},{"href":"https://www.theblkshelf.com/library.html","label":"Library"},{"href":"https://www.theblkshelf.com/author-directory.html","label":"Author Directory"},{"href":"https://www.theblkshelf.com/featured-authors.html","label":"Featured Authors"},{"href":"https://www.theblkshelf.com/events.html","label":"Events"}] },
-    { title: "Resources", links: [{"href":"https://www.theblkshelf.com/about.html","label":"About"},{"href":"https://www.theblkshelf.com/faq.html","label":"FAQs"},{"href":"https://www.theblkshelf.com/submit-author.html","label":"Submit Author"},{"href":"https://www.theblkshelf.com/submit-event.html","label":"Submit Event"}] },
+    { title: "Explore", links: [{"href":"https://www.theblkshelf.com/featured-authors.html","label":"Featured Authors"}] },
+    { title: "Resources", links: [{"href":"https://www.theblkshelf.com/about.html","label":"About"},{"href":"https://www.theblkshelf.com/faq.html","label":"FAQs"}] },
   ];
   return <footer className="app-home-website-footer" aria-label="The BLK Shelf website links">
     <style>{`
