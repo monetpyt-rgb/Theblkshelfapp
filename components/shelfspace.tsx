@@ -7,6 +7,7 @@ import { readerApi } from "@/lib/reader-api-client";
 import type { ReaderSession } from "@/lib/reader-auth";
 import { blank, palettes, patterns, fonts, music, linkFor, safeSettings, profileIssues, ProfileFieldError, type ProfileIssue, type Space, type Settings, type Owner, type Shared, type Mode } from "@/lib/shelfspace";
 import { KinButton, ProfileKin } from "./shelf-social";
+import {KrewMood,KrewRooms} from "./krew-rooms";
 import { ReadingGoals, SharedReadingGoals } from "./reading-goals";
 import "./shelfspace.css";
 
@@ -157,7 +158,7 @@ export function SharedSpace({address,session,catalog,profile,loading,loadError,l
     {error?<><p role="alert">{error} <button className="ss-btn" onClick={()=>retry(v=>v+1)}>Try again</button></p>{address.handle&&<KinButton privateLookup handle={address.handle} session={session} owner={mine?.handle} login={login} onRefresh={()=>retry(v=>v+1)}/>}</>:
       !data || loading ? <p role="status">Opening profile…</p>:
       <>{loadError && <p>Some books may not be available right now.</p>}
-        <SpaceCard profile={data} visitor catalog={catalog} common={shared} kin={<ProfileKin session={session} address={address} owner={mine?.handle} login={login}/>}/>
+        <SpaceCard profile={data} visitor catalog={catalog} common={shared} kin={<><ProfileKin session={session} address={address} owner={mine?.handle} login={login}/><KrewMood session={session} handle={data.handle}/></>}/>
         <SharedReadingGoals address={address}/>
       </>}
     <button type="button" className="ss-btn ss-primary" onClick={profile}>Go to my profile <ChevronRight size={16}/></button>
@@ -426,12 +427,13 @@ export function MySpace({session,catalog,openReader,offerReaderProfile=false}:{s
         </div>
         {notice && <p role="status">{notice}</p>}
         {url && <Share key={url} url={url}/>}
-        {data ? <SpaceCard profile={data} catalog={catalog} kin={<ProfileKin session={session} own open={openReader}/>}/> :
+        {data ? <SpaceCard profile={data} catalog={catalog} kin={<><ProfileKin session={session} own open={openReader}/><KrewMood session={session} own/></>}/> :
           <div className="ss-intro"><span>✦</span><h3>Give your shelf a soundtrack.</h3>
             <p>Pick your five books, the quotes that made you laugh out loud, and a song to play when someone stops by.</p>
             <button className="ss-btn" type="button" onClick={()=>edit(true)}>Design my page <ChevronRight size={16}/></button>
           </div>}
       </>}
+    {!editing&&data&&<KrewRooms session={session} books={catalog.books}/>}
     {!editing&&<ReadingGoals session={session} books={catalog.books} saved={catalog.saved}/>}
   </section>;
 }
