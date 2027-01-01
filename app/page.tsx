@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, BookOpen, CalendarDays, ChevronDown, ChevronRight, Dices, ExternalLink, Eye, EyeOff, Heart, Home, LibraryBig, LoaderCircle, LockKeyhole, LogIn, LogOut, RefreshCw, Search, Share2, ShoppingBag, Sparkles, Star, UserRound, UsersRound, X } from "lucide-react";
+import { ArrowLeft, BookOpen, CalendarDays, ChevronDown, ChevronRight, Dices, ExternalLink, Eye, EyeOff, Heart, Home, Instagram, LibraryBig, LoaderCircle, LockKeyhole, LogIn, LogOut, Mail, Music2, RefreshCw, Search, Share2, ShoppingBag, Sparkles, Star, UserRound, UsersRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -25,6 +25,46 @@ import { ShelflingReminder } from "@/components/shelfling-reminder";
 import { disconnectDraftDevice } from "@/lib/draft-notifications";
 import { upcomingAuthorBooks } from "@/lib/author-releases";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase-config";
+
+
+function HomeWebsiteFooter() {
+  const groups = [
+    { title: "Explore", links: [{"href":"https://www.theblkshelf.com/index.html","label":"Home"},{"href":"https://www.theblkshelf.com/library.html","label":"Library"},{"href":"https://www.theblkshelf.com/author-directory.html","label":"Author Directory"},{"href":"https://www.theblkshelf.com/featured-authors.html","label":"Featured Authors"},{"href":"https://www.theblkshelf.com/events.html","label":"Events"}] },
+    { title: "Resources", links: [{"href":"https://www.theblkshelf.com/about.html","label":"About"},{"href":"https://www.theblkshelf.com/faq.html","label":"FAQs"},{"href":"https://www.theblkshelf.com/submit-author.html","label":"Submit Author"},{"href":"https://www.theblkshelf.com/submit-event.html","label":"Submit Event"}] },
+  ];
+  return <footer className="app-home-website-footer" aria-label="The BLK Shelf website links">
+    <style>{`
+      .app-home-website-footer{box-sizing:border-box;margin-top:2rem;padding:2rem 1.25rem 2.5rem;background:linear-gradient(135deg,#17100c,#100b08 55%,#20140b);border-top:1px solid rgba(216,163,93,.24);color:#e3d2c0;}
+      .app-home-website-footer .website-footer-grid{display:grid;gap:2.15rem;grid-template-columns:minmax(0,1fr);max-width:68rem;margin:0 auto;}
+      .app-home-website-footer h2{font-family:Arial,Helvetica,sans-serif;font-size:.94rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#d8a35d;margin:0 0 1rem;line-height:1.4;}
+      .app-home-website-footer .website-footer-links{display:flex;flex-direction:column;gap:.2rem;}
+      .app-home-website-footer .website-footer-links a{display:flex;align-items:center;min-height:44px;width:fit-content;max-width:100%;font-family:Georgia,'Times New Roman',serif;font-size:1.17rem;line-height:1.35;color:#e3d2c0;text-decoration:none;overflow-wrap:anywhere;}
+      .app-home-website-footer .website-footer-links a:hover{text-decoration:underline;color:#f6e7d5;}
+      .app-home-website-footer .website-footer-socials{display:flex;flex-wrap:wrap;gap:.75rem;margin-bottom:1.45rem;}
+      .app-home-website-footer .website-footer-socials a{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border:1px solid rgba(216,163,93,.42);border-radius:50%;color:#d8a35d;background:rgba(216,163,93,.05);text-decoration:none;}
+      .app-home-website-footer .website-footer-socials a:hover{background:rgba(216,163,93,.14);}
+      .app-home-website-footer .website-footer-shop{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:48px;padding:.75rem 1.3rem;border-radius:999px;background:#d8a35d;color:#17100c;font:700 1.23rem/1.15 Georgia,'Times New Roman',serif;text-decoration:none;}
+      .app-home-website-footer .website-footer-shop:hover{background:#edba78;}
+      .app-home-website-footer a:focus-visible{outline:2px solid #f6e7d5;outline-offset:4px;}
+      @media(min-width:600px){.app-home-website-footer{padding:2.5rem 2rem 3rem;}.app-home-website-footer .website-footer-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+      @media(min-width:880px){.app-home-website-footer .website-footer-grid{grid-template-columns:1fr 1fr 1fr;}}
+    `}</style>
+    <div className="website-footer-grid">
+      {groups.map(group => <nav key={group.title} aria-label={group.title + " website links"}>
+        <h2>{group.title}</h2><div className="website-footer-links">{group.links.map(link => <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>)}</div>
+      </nav>)}
+      <section aria-label="Follow The BLK Shelf">
+        <h2>Follow Us</h2>
+        <div className="website-footer-socials">
+          <a href="https://instagram.com/theblkshelf" aria-label="Instagram" target="_blank" rel="noopener noreferrer"><Instagram size={22} aria-hidden="true" /></a>
+          <a href="https://tiktok.com/@the.blk.shelf" aria-label="TikTok" target="_blank" rel="noopener noreferrer"><Music2 size={22} aria-hidden="true" /></a>
+          <a href="mailto:theblkshelfbooks@gmail.com" aria-label="Email"><Mail size={22} aria-hidden="true" /></a>
+        </div>
+        <a className="website-footer-shop" href="https://the-blk-shelf.square.site/" target="_blank" rel="noopener noreferrer"><ShoppingBag size={22} aria-hidden="true" />Shop BLK</a>
+      </section>
+    </div>
+  </footer>;
+}
 
 const DEFAULT_COVER = `${SUPABASE_URL}/storage/v1/object/public/defaults/cover-default.jpg`;
 const DEFAULT_AUTHOR = `${SUPABASE_URL}/storage/v1/object/public/defaults/author-default.jpg`;
@@ -1081,6 +1121,7 @@ export default function BlkShelfApp() {
         <SectionHeading eyebrow="Featured authors" title="Meet the writers behind the stories" />
         <div className="author-row">{loading ? [0, 1, 2, 3].map((item) => <Skeleton className="author-skeleton" key={item} />) : featuredAuthors.map((author) => <div className="author-card-with-heart" key={author.id}><button type="button" className="author-card" onClick={() => openEmbeddedPage(author.name, `/mirror/author.html?id=${encodeURIComponent(author.id)}&source=app`)}><img src={author.image} alt={author.name} loading="lazy" onError={(event) => { event.currentTarget.src = DEFAULT_AUTHOR; }} /><div><h3>{author.name}</h3><p>{author.genres.slice(0, 2).join(" • ") || "Featured author"}</p></div></button>{authorHeart(author.id, author.name, true)}</div>)}</div>
       </section>
+      <HomeWebsiteFooter />
     </>;
   }
 
