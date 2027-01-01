@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, BookOpen, CalendarDays, ChevronDown, ChevronRight, Dices, ExternalLink, Eye, EyeOff, Heart, Home, Instagram, LibraryBig, LoaderCircle, LockKeyhole, LogIn, LogOut, Mail, Music2, RefreshCw, Search, Share2, ShoppingBag, Sparkles, Star, UserRound, UsersRound, X } from "lucide-react";
+import { ArrowLeft, BookOpen, CalendarDays, ChevronDown, ChevronRight, Dices, ExternalLink, Eye, EyeOff, Heart, Home, LibraryBig, LoaderCircle, LockKeyhole, LogIn, LogOut, Music2, RefreshCw, Search, Share2, ShoppingBag, Sparkles, Star, UserRound, UsersRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -43,6 +43,11 @@ function HomeWebsiteFooter() {
       .app-home-website-footer .website-footer-socials{display:flex;flex-wrap:wrap;gap:.75rem;margin-bottom:1.45rem;}
       .app-home-website-footer .website-footer-socials a{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border:1px solid rgba(216,163,93,.42);border-radius:50%;color:#d8a35d;background:rgba(216,163,93,.05);text-decoration:none;}
       .app-home-website-footer .website-footer-socials a:hover{background:rgba(216,163,93,.14);}
+      .app-home-website-footer .website-footer-instagram{width:21px;height:21px;border:2px solid currentColor;border-radius:6px;position:relative;box-sizing:border-box;}
+      .app-home-website-footer .website-footer-instagram::before{content:"";position:absolute;width:9px;height:9px;top:4px;left:4px;border:2px solid currentColor;border-radius:50%;box-sizing:border-box;}
+      .app-home-website-footer .website-footer-instagram::after{content:"";position:absolute;width:3px;height:3px;top:2px;right:2px;background:currentColor;border-radius:50%;}
+      .app-home-website-footer .website-footer-email{width:22px;height:16px;border:2px solid currentColor;border-radius:3px;position:relative;overflow:hidden;box-sizing:border-box;}
+      .app-home-website-footer .website-footer-email::after{content:"";position:absolute;width:13px;height:13px;left:2px;top:-8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);box-sizing:border-box;}
       .app-home-website-footer .website-footer-shop{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:48px;padding:.75rem 1.3rem;border-radius:999px;background:#d8a35d;color:#17100c;font:700 1.23rem/1.15 Georgia,'Times New Roman',serif;text-decoration:none;}
       .app-home-website-footer .website-footer-shop:hover{background:#edba78;}
       .app-home-website-footer a:focus-visible{outline:2px solid #f6e7d5;outline-offset:4px;}
@@ -56,9 +61,9 @@ function HomeWebsiteFooter() {
       <section aria-label="Follow The BLK Shelf">
         <h2>Follow Us</h2>
         <div className="website-footer-socials">
-          <a href="https://instagram.com/theblkshelf" aria-label="Instagram" target="_blank" rel="noopener noreferrer"><Instagram size={22} aria-hidden="true" /></a>
+          <a href="https://instagram.com/theblkshelf" aria-label="Instagram" target="_blank" rel="noopener noreferrer"><span className="website-footer-instagram" aria-hidden="true" /></a>
           <a href="https://tiktok.com/@the.blk.shelf" aria-label="TikTok" target="_blank" rel="noopener noreferrer"><Music2 size={22} aria-hidden="true" /></a>
-          <a href="mailto:theblkshelfbooks@gmail.com" aria-label="Email"><Mail size={22} aria-hidden="true" /></a>
+          <a href="mailto:theblkshelfbooks@gmail.com" aria-label="Email"><span className="website-footer-email" aria-hidden="true" /></a>
         </div>
         <a className="website-footer-shop" href="https://the-blk-shelf.square.site/" target="_blank" rel="noopener noreferrer"><ShoppingBag size={22} aria-hidden="true" />Shop BLK</a>
       </section>
