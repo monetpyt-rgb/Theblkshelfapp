@@ -21,6 +21,14 @@ const modes = { private:"Private", link:"Link only", public:"Public" };
 const errorText = (e:unknown) => e instanceof Error ? e.message : "Please try again.";
 const accents: Record<string, string> = { Espresso:"#f3c17c", Rosewood:"#ff9da7", Midnight:"#8ac6ff", Emerald:"#80dec6", Lavender:"#d6b1ff", "Blush":"#ffc6dc", "Hot Pink":"#ff72c8", "Cherry":"#ff8c91", "Plum":"#df9bff", "Royal Blue":"#a7b8ff", "Teal":"#8ce9e9", "Sage":"#d0edbb", "Terracotta":"#ffb18c", "Butter Yellow":"#ffe599", "Onyx":"#e7e4e3" };
 
+// An empty preference keeps the profile section hidden. Otherwise keep the
+// selected book while it is still reading, then show the next active book.
+function currentReadingId(preferred:string,catalog:Catalog):string {
+  if (!preferred) return "";
+  const isReading=(id:string)=>catalog.saved[id]==="Reading" && catalog.books.some(b=>b.id===id);
+  return isReading(preferred)?preferred:Object.keys(catalog.saved).find(isReading)||"";
+}
+
 function Song({url,title,preview=false}:{url:string;title?:string;preview?:boolean}) {
   const track = music(url);
   if (!track) return null;
@@ -39,7 +47,7 @@ export function SpaceCard({profile,catalog,visitor=false,preview=false,common=[]
   const quotes=c.quotes.filter(q=>q.text.trim());
   const spot=quote % Math.max(1,quotes.length);
   const findBook=(id:string)=>catalog.books.find(b=>b.id===id);
-  const now=findBook(c.now);
+  const now=findBook(visitor?c.now:currentReadingId(c.now,catalog));
   const font=c.font==="Editorial"?"Georgia,serif":c.font==="Modern"?"system-ui,sans-serif":"'Courier New', monospace";
   const style = {"--ss-accent":accents[c.theme],"--ss-face":font} as CSSProperties;
   function save(b:Title) {
@@ -231,6 +239,8 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
     setFocusKey("");
   },[focusKey,busy,preview]);
   const books=catalog.books.map(b=>({id:b.id,label:b.title+" · "+b.author,picture:b.cover}));
+  const readingBooks=books.filter(b=>catalog.saved[b.id]==="Reading");
+  const currentId=currentReadingId(c.now,catalog);
   const authors=catalog.authors.map(a=>({id:a.id,label:a.name,picture:a.image}));
   function textField(key:"name"|"bio"|"mood"|"genres"|"song"|"booksTitle"|"quotesTitle"|"authorsTitle"|"extraTitle",label:string,max=50,placeholder="") {
     const props={...fieldAttrs(key),value:c[key],maxLength:max,placeholder,onChange:(e:{target:{value:string}})=>edit({[key]:e.target.value})};
@@ -305,7 +315,7 @@ function Editor({catalog,original,session,done,cancel}:{catalog:Catalog;original
           <small>The compact player displays the selected song and its artist. Visitors choose when to play; no autoplay.</small>
         </details>
         <details className="ss-box"><summary>Currently reading & Top 5 books</summary>
-          {group("now","Currently reading",<Picker title="Currently reading" options={books} chosen={c.now?[c.now]:[]} limit={1} change={ids=>edit({now:ids[0]||""})}/>)}
+          {group("now","Currently reading",<><Picker title="Currently reading" options={readingBooks} chosen={currentId?[currentId]:[]} limit={1} change={ids=>edit({now:ids[0]||""})}/><small>Only books on your Reading shelf appear here. When you finish your featured book, your profile automatically shows the next active book.</small>{c.now && !currentId && <button type="button" onClick={()=>edit({now:""})}>Hide currently reading</button>}</>)}
           {textField("booksTitle","Section title")}
           {group("books","Top books",<Picker title="Top books" options={books} chosen={c.books} change={ids=>edit({books:ids})}/>)}
         </details>
