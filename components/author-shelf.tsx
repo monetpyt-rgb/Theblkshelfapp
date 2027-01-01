@@ -4,6 +4,7 @@ import { Bell, BellRing, BookOpen, ChevronDown, ChevronUp, LockKeyhole, Plus, Re
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase-config";
 import type { ReaderSession } from "@/lib/reader-auth";
 import "./author-shelf.css";
+import { createPortal } from "react-dom";
 import { palettes } from "@/lib/shelfspace";
 import { GENRES, SUBGENRES, VIBES, REPRESENTATION, SPICE_LEVELS, AGE_RANGES, FORMATS, KIDS_CATEGORIES } from "@/lib/submission-options";
 import { selectionList, bookDefaults, profileDefaults, bookPayload, profilePayload } from "@/lib/submission-contract";
@@ -47,7 +48,7 @@ async function readingOrderRpc<T>(session:Session,name:string,body:Row):Promise<
 function ReadingOrderCover({item}:{item:PublicOrderItem}){
  const [failed,setFailed]=useState(false);
  useEffect(()=>setFailed(false),[item.coverPath]);
- return <div className="as-cover" style={{width:60,flexShrink:0}}>{item.coverPath&&!failed?<img src={SUPABASE_URL+"/storage/v1/object/public/covers/"+encodeURIComponent(item.coverPath)} alt="" loading="lazy" onError={()=>setFailed(true)}/>:<div className="as-placeholder"><BookOpen size={22} aria-hidden="true"/></div>}</div>;
+ return <div className="reading-order-cover">{item.coverPath&&!failed?<img src={SUPABASE_URL+"/storage/v1/object/public/covers/"+encodeURIComponent(item.coverPath)} alt="" loading="lazy" onError={()=>setFailed(true)}/>:<BookOpen size={22} aria-hidden="true"/>}</div>;
 }
 function PublicReadingOrders({authorId,onBook}:{authorId:string;onBook:(book:PublicOrderItem)=>void}){
  const [orders,setOrders]=useState<PublicReadingOrder[]>([]);
@@ -58,20 +59,20 @@ function PublicReadingOrders({authorId,onBook}:{authorId:string;onBook:(book:Pub
   return()=>{alive=false;window.removeEventListener("blk-reading-orders-changed",load);window.removeEventListener("focus",load);};
  },[authorId]);
  if(!orders.length)return null;
- return <div className="as-draft" style={{paddingTop:".6rem",paddingBottom:".35rem"}}><details className="as-account" style={{margin:0,borderColor:"var(--author-accent,#94744c)"}}>
-  <summary style={{cursor:"pointer",fontFamily:"Georgia,serif",fontSize:"1.15rem",fontWeight:600}}>Suggested Reading Order</summary>
-  <p>Start here: a reading guide from the author.</p>
-  {orders.map(order=><section key={order.id} style={{padding:".75rem 0",borderTop:"1px solid #82654d"}}>
-   <h3>{order.title}</h3>{order.note&&<p style={{whiteSpace:"pre-wrap"}}>{order.note}</p>}
-   <ol aria-label={order.title} style={{listStyle:"none",margin:0,padding:0,display:"grid",gap:".55rem"}}>
-    {order.items.map((item,i)=><li key={item.bookId} style={{minWidth:0}}><button type="button" data-book-open={item.bookId} onClick={()=>onBook(item)} className="as-outline" style={{width:"100%",borderRadius:12,padding:".55rem",justifyContent:"flex-start",alignItems:"center",textAlign:"left",gap:".65rem"}}>
-     <strong aria-label={"Book "+(i+1)} style={{color:"var(--author-accent,#f3c17c)",minWidth:"1.25rem",textAlign:"center"}}>{i+1}</strong>
-     <ReadingOrderCover item={item}/><span style={{display:"grid",gap:".2rem",flex:1,minWidth:0,overflowWrap:"anywhere"}}><strong>{item.title||"Untitled book"}</strong>{item.optional&&<small style={{color:"var(--author-accent,#f3c17c)"}}>Optional read</small>}{item.note&&<small style={{whiteSpace:"pre-wrap"}}>{item.note}</small>}</span>
-     <BookOpen size={17} aria-hidden="true" style={{flexShrink:0}}/>
+ return <details className="author-reading-order">
+  <summary>Suggested Reading Order</summary>
+  <div className="reading-order-content">
+  {orders.map(order=><section key={order.id} className="reading-order-guide">
+   <h3>{order.title}</h3>{order.note&&<p className="reading-order-note">{order.note}</p>}
+   <ol aria-label={order.title} className="reading-order-list">
+    {order.items.map((item,i)=><li key={item.bookId}><button type="button" data-book-open={item.bookId} onClick={()=>onBook(item)} className="reading-order-book">
+     <strong className="reading-order-number" aria-label={"Book "+(i+1)}>{i+1}</strong>
+     <ReadingOrderCover item={item}/><span className="reading-order-book-info"><strong>{item.title||"Untitled book"}</strong>{item.optional&&<small className="reading-order-optional">Optional read</small>}{item.note&&<small className="reading-order-note">{item.note}</small>}</span>
     </button></li>)}
    </ol>
   </section>)}
- </details></div>;
+  </div>
+ </details>;
 }
 function ReadingOrderManager({authorId,session,books}:{authorId:string;session:ReaderSession;books:Row[]}){
  const [orders,setOrders]=useState<ReadingOrder[]|null>(null),[editing,setEditing]=useState<ReadingOrder|null>(null),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[message,setMessage]=useState(""),[search,setSearch]=useState(""),[selected,setSelected]=useState("");
@@ -129,15 +130,20 @@ function ReadingOrderManager({authorId,session,books}:{authorId:string;session:R
  </div>;
 }
 
-export function AuthorShelf({authorId,title,image,published,session,onLogin,onBook,initialDraft=false}:{initialDraft?:boolean;authorId:string;title:string;image?:string;published:ReactNode;session:Session;onLogin:()=>void;onBook:(book:PublicOrderItem)=>void}){
+export function AuthorShelf({authorId,title,image,published,session,onLogin,onBook,initialDraft=false}:{initialDraft?:boolean;authorId:string;title:string;image?:string;published:(onFrameDocument:(doc:Document)=>void)=>ReactNode;session:Session;onLogin:()=>void;onBook:(book:PublicOrderItem)=>void}){
  const [theme,setTheme]=useState<AuthorColor>("Espresso");
+ const [readingOrderMount,setReadingOrderMount]=useState<HTMLElement|null>(null);
+ function connectPublishedFrame(doc:Document) {
+  const mount=doc.getElementById("author-reading-order-slot");
+  setReadingOrderMount(mount);
+ }
  useEffect(()=>{let active=true;setTheme("Espresso");rpc<unknown>(null,"blk_author_get_theme",{p_author:authorId}).then(value=>{if(active)setTheme(validColor(value));}).catch(()=>{});return()=>{active=false;};},[authorId]);
  const [tab,setTab]=useState(initialDraft?"draft":"published");const [data,setData]=useState<{author:Row;wips:Wip[]}|null>(null);const [err,setErr]=useState("");const [loading,setLoading]=useState(false);const [busy,setBusy]=useState(false);const [deliverySettings,setDeliverySettings]=useState(false);
  async function load(){setLoading(true);setErr("");try{setData(await rpc(session,"blk_author_public",{p_author:authorId}));}catch(e){setErr(errorText(e));}finally{setLoading(false);}}
  useEffect(()=>{if(tab==="draft")void load();},[tab,authorId,session?.access_token]);
  async function notify(w:Wip){if(!session){onLogin();return;}if(busy)return;setBusy(true);try{await rpc(session,"blk_author_subscribe",{p_wip:w.id,p_enabled:!w.subscribed});setData(d=>d?{...d,wips:d.wips.map(x=>x.id===w.id?{...x,subscribed:!w.subscribed}:x)}:d);if(!w.subscribed)setDeliverySettings(true);}catch(e){setErr(errorText(e));}finally{setBusy(false);}}
  return <section className="as-public" data-author-color={theme}><AuthorColorStyles/><div className="as-tabs" role="tablist" aria-label="Author Shelf"><button role="tab" aria-selected={tab==="published"} onClick={()=>setTab("published")}>Published</button><button role="tab" aria-selected={tab==="draft"} onClick={()=>setTab("draft")}>Draft Shelf</button></div>
- <div hidden={tab!=="published"}><PublicReadingOrders key={authorId} authorId={authorId} onBook={onBook}/>{published}</div>{tab==="draft"&&<div className="as-draft"><header className="as-author-head">{image&&<img src={image} alt="" />}<div><p>Author Shelf</p><h1>{data?.author.name||title}</h1></div></header>{session&&deliverySettings&&<DraftNotificationSettings key={session.user.id} session={session}/>} {loading?<p role="status">Loading the Draft Shelf…</p>:err?<div role="alert">{err} <button className="as-outline" onClick={load}>Retry</button></div>:data?.wips.length?<Bookcase wips={data.wips} author={data.author.name} session={session} onNotify={notify}/>:<div className="as-empty"><BookOpen/><p>No projects on display yet.</p></div>}</div>}</section>;
+ <div hidden={tab!=="published"}>{published(connectPublishedFrame)}{readingOrderMount&&createPortal(<PublicReadingOrders key={authorId} authorId={authorId} onBook={onBook}/>,readingOrderMount)}</div>{tab==="draft"&&<div className="as-draft"><header className="as-author-head">{image&&<img src={image} alt="" />}<div><p>Author Shelf</p><h1>{data?.author.name||title}</h1></div></header>{session&&deliverySettings&&<DraftNotificationSettings key={session.user.id} session={session}/>} {loading?<p role="status">Loading the Draft Shelf…</p>:err?<div role="alert">{err} <button className="as-outline" onClick={load}>Retry</button></div>:data?.wips.length?<Bookcase wips={data.wips} author={data.author.name} session={session} onNotify={notify}/>:<div className="as-empty"><BookOpen/><p>No projects on display yet.</p></div>}</div>}</section>;
 }
 function Field({label,value,change,type="text",required=false}:{label:string;value:unknown;change:(s:string)=>void;type?:string;required?:boolean}){return <label className="as-field">{label}<input type={type} value={value==null?"":String(value)} required={required} min={type==="number"?0:undefined} onChange={e=>change(e.target.value)}/></label>;}
 function TextArea({label,value,change,required=false}:{label:string;value:unknown;change:(s:string)=>void;required?:boolean}){return <label className="as-field">{label}<textarea rows={3} required={required} value={String(value??"")} onChange={e=>change(e.target.value)}/></label>;}

@@ -446,7 +446,7 @@ function PasswordField({ label, value, onChange, disabled, autoComplete, placeho
 type ReaderAccessibilityPreferences = { text: string; contrast: boolean; motion: boolean; simple: boolean; links: boolean };
 const DEFAULT_ACCESSIBILITY: ReaderAccessibilityPreferences = { text: "100", contrast: false, motion: false, simple: false, links: false };
 const ACCESSIBILITY_KEY = "blk-shelf:accessibility:v1";
-function AccessibilitySettings() {
+function AccessibilitySettings({compact=false}:{compact?:boolean}={}) {
   const [prefs, setPrefs] = useState<ReaderAccessibilityPreferences>(DEFAULT_ACCESSIBILITY);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -474,8 +474,8 @@ function AccessibilitySettings() {
     { key: "contrast", label: "Higher contrast" }, { key: "motion", label: "Reduce motion" },
     { key: "simple", label: "Simplified background" }, { key: "links", label: "Underline links" },
   ] as const;
-  return <details className="blk-accessibility">
-    <summary id="accessibility-settings">Accessibility settings</summary>
+  return <details className={compact?"blk-accessibility blk-accessibility-compact":"blk-accessibility"}>
+    <summary id="accessibility-settings" aria-label="Accessibility settings" title="Accessibility settings">{compact?"Accessibility":"Accessibility settings"}</summary>
     <div className="blk-accessibility-panel">
       <p>Display preferences are saved on this device. Embedded pages may have their own display settings.</p>
       <label>Text size <select value={prefs.text} onChange={event => setPrefs(previous => ({...previous, text: event.target.value}))}>
@@ -1172,15 +1172,13 @@ export default function BlkShelfApp() {
     setProfileRevision((value) => value + 1);
   }
 
-  function embeddedScreen(title: string, url: string, returnView?: View) {
+  function embeddedScreen(title: string, url: string, returnView?: View, onFrameDocument?: (doc: Document) => void) {
     return <section className="embedded-screen">
-      <div className="embedded-screen-bar">
-        <div><p className="eyebrow">Inside The BLK Shelf app</p><h1>{title}</h1></div>
-      </div>
       <iframe key={url} className="embedded-site-frame" src={url} title={title} sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerPolicy="strict-origin-when-cross-origin" onLoad={(event) => {
         const document = event.currentTarget.contentDocument;
         if (!document?.documentElement) return;
         connectReaderLinks(document, openEmbeddedPage, back);
+        onFrameDocument?.(document);
       }} />
     </section>;
   }
@@ -1214,7 +1212,7 @@ export default function BlkShelfApp() {
       case "webpage": {
         if (!item.page) return null;
         const authorId = item.page.url.includes("/mirror/author.html?") ? new URLSearchParams(item.page.url.split("?")[1]).get("id") : null;
-        if (authorId) return <AuthorShelf key={authorId+item.page.url} initialDraft={new URL(item.page.url,PUBLIC_APP_ORIGIN).searchParams.get("draft")==="1"} authorId={authorId} title={item.page.title} image={authors.find(a=>a.id===authorId)?.image} published={embeddedScreen(item.page.title,item.page.url)} session={readerSession} onLogin={()=>openAuth("login")} onBook={item=>openBook(books.find(b=>b.id===item.bookId)||toBook({Book_ID:item.bookId,Author_ID:authorId,Author_Name:authors.find(a=>a.id===authorId)?.name,Title:item.title,CoverImagePath:item.coverPath||undefined}))}/>;
+        if (authorId) return <AuthorShelf key={authorId+item.page.url} initialDraft={new URL(item.page.url,PUBLIC_APP_ORIGIN).searchParams.get("draft")==="1"} authorId={authorId} title={item.page.title} image={authors.find(a=>a.id===authorId)?.image} published={onFrameDocument=>embeddedScreen(item.page!.title,item.page!.url,undefined,onFrameDocument)} session={readerSession} onLogin={()=>openAuth("login")} onBook={item=>openBook(books.find(b=>b.id===item.bookId)||toBook({Book_ID:item.bookId,Author_ID:authorId,Author_Name:authors.find(a=>a.id===authorId)?.name,Title:item.title,CoverImagePath:item.coverPath||undefined}))}/>;
         return embeddedScreen(item.page.title,item.page.url);
       }
     }
@@ -1240,6 +1238,22 @@ export default function BlkShelfApp() {
   }
 
   const onHome = view === "home";
+  // The page title belongs above all embedded content, including author tabs and Discover filters.
+  const embeddedTitle = (() => {
+    switch (visible.view) {
+      case "discover": return "Discover More";
+      case "authors": return "Author Directory";
+      case "events": return "Events";
+      case "randomizer": return "Book Randomizer";
+      case "webpage": {
+        if (!visible.page) return "";
+        const url = new URL(visible.page.url, PUBLIC_APP_ORIGIN);
+        const authorId = url.pathname === "/mirror/author.html" ? url.searchParams.get("id") : null;
+        return (authorId && authors.find(author=>author.id===authorId)?.name) || visible.page.title;
+      }
+      default: return "";
+    }
+  })();
   return <main className={onHome?"app-frame app-home-frame":"app-frame"}>
     <a href="#app-content" className="blk-skip-link" onClick={event => { event.preventDefault(); document.getElementById("app-content")?.focus(); }}>Skip to main content</a>
     <a href="#accessibility-settings" className="blk-skip-link" onClick={event => { event.preventDefault(); document.getElementById("accessibility-settings")?.focus(); }}>Accessibility settings</a>
@@ -1258,7 +1272,10 @@ export default function BlkShelfApp() {
       <div className="app-header-actions"><button type="button" className="website-link app-update-check" onClick={()=>{if(availableRelease)applyNewRelease();else void updateWatcher.current?.checkNow();}} disabled={checkingUpdate} aria-label={availableRelease?"Install app update":"Check for app updates"}>{checkingUpdate?<LoaderCircle size={15} className="spin"/>:<RefreshCw size={15}/>} {checkingUpdate?"Checking…":"Update"}{availableRelease&&<span className="app-red-dot" aria-hidden="true"/>}</button><NotificationInbox key={readerSession?.user.id || "guest"} session={readerSession} open={notificationOpen} setOpen={setNotificationOpen} onLogin={()=>openAuth("login")} onNotice={openNotification}/></div>
     </header>
     {availableRelease&&<div className="app-update-notice" role="status"><span>New BLK Shelf update available</span><button type="button" onClick={applyNewRelease}>Update now</button></div>}
-    {!onHome && <AccessibilitySettings key="accessibility-settings" />}
+    {embeddedTitle ? <div className="embedded-screen-bar">
+      <div className="embedded-screen-title"><p className="eyebrow">Inside The BLK Shelf app</p><h1>{embeddedTitle}</h1></div>
+      <AccessibilitySettings key="accessibility-settings" compact />
+    </div> : !onHome && <AccessibilitySettings key="accessibility-settings" />}
     <div role="status" className="sr-only">{!selectedBook ? `Viewing ${current.page?.title || screenNames[view]}` : ""}</div>
     <div id="app-content" className="app-content" tabIndex={-1}>
       {loadError ? <div className="data-notice" role="alert"><LoaderCircle size={18} /> The live shelf is taking a minute. Try refreshing shortly.</div> : null}
@@ -1266,7 +1283,7 @@ export default function BlkShelfApp() {
         {showScreen(item)}
       </div>)}
     </div>
-    {onHome && <AccessibilitySettings key="accessibility-settings" />}
+    {onHome && !embeddedTitle && <AccessibilitySettings key="accessibility-settings" />}
     <nav className="bottom-nav" aria-label="App navigation">{navItems.map((item) => { const Icon = item.icon; return <button type="button" key={item.id} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined} aria-label={item.id === "shelf" && authorReleases.length ? `My Shelf, ${authorReleases.length} upcoming books from favorite authors` : item.label}><Icon size={20} strokeWidth={view === item.id ? 2.5 : 1.8} />{item.id === "shelf" && authorReleases.length ? <b className="shelf-update-badge">{authorReleases.length > 99 ? "99+" : authorReleases.length}</b> : null}<span>{item.label}</span></button>; })}</nav>
     <Sheet open={Boolean(selectedBook)} onOpenChange={(open) => { if (!open && selectedBook) back(); }}>
       <SheetContent side="right" className="book-sheet" onCloseAutoFocus={event => {

@@ -555,6 +555,34 @@
 @media(max-width:1080px){.author-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.mini-shelf-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}.mini-shelf{padding:.45rem}.mini-shelf-grid .mini-book::after{margin:0 -.325rem}}
 
+
+/* The app mounts the author's saved public guides directly below Browse Library. */
+#author-reading-order-slot:empty{display:none}
+#author-reading-order-slot{min-width:0}
+.author-reading-order{border:2px solid color-mix(in srgb,var(--author-accent,#d8a35d) 66%,transparent);border-radius:14px;background:var(--author-base,#241d17);color:var(--text);overflow:hidden}
+.author-reading-order summary{display:list-item;cursor:pointer;font-weight:bold;font-size:1rem;line-height:1.35;min-height:44px;padding:.92rem 1rem;text-align:center;list-style-position:inside;overflow-wrap:anywhere}
+.author-reading-order summary::marker{color:var(--author-accent,#d8a35d)}
+.author-reading-order summary:focus-visible,.reading-order-book:focus-visible{outline:2px solid var(--author-accent,#d8a35d);outline-offset:-3px}
+.author-reading-order[open]>summary{border-bottom:1px solid color-mix(in srgb,var(--author-accent,#d8a35d) 40%,transparent)}
+.reading-order-content{padding:.65rem;display:grid;gap:.85rem;min-width:0}
+.reading-order-guide{display:grid;gap:.55rem;min-width:0;overflow-wrap:anywhere}
+.reading-order-guide+.reading-order-guide{padding-top:.75rem;border-top:1px solid var(--line)}
+.reading-order-guide h3{margin:0;font-size:1.1rem;line-height:1.25;color:var(--text)}
+.reading-order-note{white-space:pre-wrap;margin:0;color:var(--muted);overflow-wrap:anywhere}
+.reading-order-list{display:grid;gap:.55rem;list-style:none;padding:0;margin:0;min-width:0}
+.reading-order-list li{min-width:0}
+.reading-order-book{display:flex;align-items:center;gap:.55rem;width:100%;min-width:0;min-height:44px;text-align:left;font:inherit;color:var(--text);background:color-mix(in srgb,var(--author-accent,#d8a35d) 8%,transparent);border:1px solid var(--line);border-radius:10px;padding:.5rem;cursor:pointer}
+.reading-order-book:hover{border-color:var(--author-accent,#d8a35d)}
+.reading-order-number{min-width:1.1rem;color:var(--author-accent,#d8a35d);text-align:center;flex-shrink:0}
+.reading-order-cover{width:clamp(36px,14vw,52px);aspect-ratio:2/3;overflow:hidden;flex-shrink:0;display:grid;place-items:center;border-radius:4px;background:#241d17;color:var(--author-accent,#d8a35d)}
+.reading-order-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.reading-order-book-info{display:grid;gap:.15rem;flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.3}
+.reading-order-book-info small{font-size:.78rem}
+.reading-order-optional{color:var(--author-accent,#d8a35d)}
+/* An expanded guide may be taller than a desktop viewport; let it scroll with the page. */
+.author-photo-panel:has(.author-reading-order[open]){position:relative;top:auto}
+@media(max-width:340px){.reading-order-content{padding:.45rem}.reading-order-book{gap:.35rem;padding:.4rem}.reading-order-cover{width:36px}}
+
 </style>
   <link rel="stylesheet" href="/author-profile-colors.css">
 </head>
@@ -587,6 +615,7 @@
         <div class="author-actions">
           <a class="btn btn-primary" id="website-link" href="#" target="_blank" rel="noopener noreferrer">Visit Website</a>
           <a class="btn btn-secondary" href="library.html">Browse Library</a>
+          <div id="author-reading-order-slot"></div>
         </div>
       </aside>
 
