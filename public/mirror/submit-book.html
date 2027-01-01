@@ -814,6 +814,14 @@
       </div></details>
     </div>
 
+    <div class="form-field full" style="margin-bottom:1.25rem">
+      <label for="exclusiveRequest">Would you like this book considered for BLK Shelf Exclusives?</label>
+      <p class="form-help" id="exclusiveRules">To qualify, your book must be available only on your own website and no other platform (i.e., Amazon, B&amp;N, Kobo, etc.). You must also promote it as a BLK Shelf Exclusive. Enter your direct book link below.</p>
+      <select id="exclusiveRequest" aria-describedby="exclusiveRules">
+        <option value="no">No</option>
+        <option value="yes">Yes, I agree to both requirements and request review.</option>
+      </select>
+    </div>
     <div class="form-grid retailer-grid">
       <div class="form-field">
         <label for="websiteLink">Website Link</label>
@@ -1285,6 +1293,8 @@ function setSubmissionMode(mode) {
   if (!updateMode) {
     existingBookSelect.value = "";
     selectedExistingBook = null;
+    document.getElementById("exclusiveRequest").value = "no";
+    document.querySelector('#exclusiveRequest option[value="no"]').textContent = "No";
   }
 }
 
@@ -1463,6 +1473,9 @@ function preserveSelectValue(id,value) {
 function populateExistingBook(
   book
 ) {
+  const wasExclusive = ["true","yes"].includes(String(book.BLK_Shelf_Exclusive).trim().toLowerCase());
+  document.getElementById("exclusiveRequest").value = wasExclusive ? "yes" : "no";
+  document.querySelector('#exclusiveRequest option[value="no"]').textContent = wasExclusive ? "No, remove this book from BLK Shelf Exclusives." : "No";
   preserveSelectValue("primaryGenre",book.Genre);
   preserveSelectValue("spiceLevel",book.Spice_Level);
   preserveSelectValue("ageRange",book.Age_Range);
@@ -1891,6 +1904,28 @@ seriesCheckbox.addEventListener("change", event => {
   document.getElementById("audioSection").classList.toggle("hidden", !event.target.checked);
 });
 
+function validateExclusiveRequest() {
+  if (document.getElementById("exclusiveRequest").value !== "yes") return false;
+  function website(id) {
+    try {
+      const url = new URL(document.getElementById(id).value.trim());
+      if (["http:", "https:"].includes(url.protocol)) return url.hostname.replace(/^www\./, "");
+    } catch {}
+    return "";
+  }
+  const host = website("websiteLink");
+  if (!host) throw new Error("Enter a direct link to the book on your website to request BLK Shelf Exclusives.");
+  if (["amazonLink", "bnLink", "bookfunnelLink", "koboLink", "appleLink"].some(id => document.getElementById(id).value.trim())) {
+    throw new Error("Books available on other platforms do not qualify. Choose No for BLK Shelf Exclusives or correct the retailer links.");
+  }
+  for (const id of ["otherLink", "audiobookLink"]) {
+    const domain = website(id);
+    if (document.getElementById(id).value.trim() && domain !== host && !domain.endsWith("." + host))
+      throw new Error("For BLK Shelf Exclusives, other links and audiobook links must also point to your website.");
+  }
+  return true;
+}
+
     document.getElementById("bookSubmissionForm").addEventListener("submit", async event => {
       event.preventDefault();
 
@@ -1902,6 +1937,7 @@ seriesCheckbox.addEventListener("change", event => {
       button.textContent = "Submitting...";
 
       try {
+        const exclusiveRequested = validateExclusiveRequest();
         const authorId =
   clean(
     document.getElementById("authorId").value
@@ -2183,6 +2219,7 @@ const coverPath =
 
 if (submissionType === "new") {
   const payload = {
+    exclusive_requested: exclusiveRequested,
     submission_id:
       requestId,
 
@@ -2225,7 +2262,9 @@ if (submissionType === "new") {
     throw error;
   }
 } else {
+  const wasExclusive = ["true","yes"].includes(String(selectedExistingBook.BLK_Shelf_Exclusive).trim().toLowerCase());
   const updatePayload = {
+    exclusive_requested: wasExclusive === exclusiveRequested ? null : exclusiveRequested,
     request_id:
       requestId,
 

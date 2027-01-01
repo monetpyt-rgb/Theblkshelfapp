@@ -796,6 +796,7 @@
       <button type="button" aria-pressed="false" class="chip ranking-filter-chip" data-ranking-filter="new-releases">New Releases</button>
       <button type="button" aria-pressed="false" class="chip ranking-filter-chip" data-ranking-filter="upcoming-releases">Upcoming Releases</button>
       <button type="button" aria-pressed="false" class="chip ranking-filter-chip" data-ranking-filter="featured-authors">Featured Authors</button>
+      <button type="button" aria-pressed="false" class="chip ranking-filter-chip" data-ranking-filter="exclusives">BLK Shelf Exclusives</button>
     </div>
   </div>
 </details>
@@ -941,6 +942,7 @@ console.log("Available_Formats:", booksRows[0]?.Available_Formats);
     );
 
     const books = booksRows.map(row => ({
+      exclusive: ["true", "yes"].includes(String(row.BLK_Shelf_Exclusive).trim().toLowerCase()),
       bookId: row.Book_ID || "",
       authorId: row.Author_ID || "",
       authorName: row.Author_Name || "",
@@ -1521,6 +1523,7 @@ const isFeaturedAuthor = featuredAuthorIds.has(book.authorId);
 
 const matchesRankingFilter =
   state.rankingFilter.size === 0 ||
+  (state.rankingFilter.has("exclusives") && book.exclusive) ||
   (state.rankingFilter.has("trending") && isTrending) ||
   (state.rankingFilter.has("new-releases") && isNewRelease) ||
   (state.rankingFilter.has("upcoming-releases") && isUpcomingRelease) ||
@@ -1728,7 +1731,7 @@ function getReleaseBadgeLabel(book) {
 article.className = "book";
 article.dataset.bookId = book.bookId;
 
-const releaseBadge = getReleaseBadgeLabel(book);
+const releaseBadge = book.exclusive ? "BLK SHELF EXCLUSIVE" : getReleaseBadgeLabel(book);
 
 article.innerHTML = `
   <div class="book-card">
