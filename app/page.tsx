@@ -33,7 +33,7 @@ const SHELF_KEY = "the-blk-shelf-reader-shelf";
 const CORE_VIBES = ["Everybody Got Issues", "Emotional Damage", "Plot gonna Plot", "Character-Driven", "Dark & Twisted", "Healing / Redemption"];
 
 type View = "home" | "trending" | "discover" | "search" | "authors" | "events" | "randomizer" | "shelf" | "profile" | "webpage" | "space";
-type DiscoverMode = "all" | "trending" | "new" | "upcoming";
+type DiscoverMode = "all" | "trending" | "new" | "upcoming" | "exclusives";
 type ShelfStatus = "Want to Read" | "Reading" | "Finished" | "Favorites";
 type PendingShelfAction = { bookId: string; status?: ShelfStatus | null; favorite?: boolean };
 type ShelfData = { shelf: Record<string, ShelfStatus>; favorites: string[] };
@@ -43,6 +43,7 @@ type RawBook = {
   Genre?: string; Sub_Genres?: string; Vibes?: string; Spice_Level?: string; Age_Range?: string;
   "Release/Expected_Release_Date"?: string; Representation?: string; Word_Count?: number | null;
   Page_Count?: number | null; Series_Name?: string | null; Series_Number?: number | string | null; Available_Formats?: string; Description?: string;
+  BLK_Shelf_Exclusive?: boolean | string | null;
   Website_Link?: string; Amazon_Link?: string; BN_Link?: string; Bookfunnel_Link?: string;
   Kobo_Link?: string; Apple_Books_Link?: string; Other_Link?: string; Audiobook_Link?: string;
 };
@@ -52,7 +53,7 @@ type RawRanking = { Book_ID?: string; Rank?: number; Week_Key?: string };
 type Book = {
   id: string; authorId: string; author: string; title: string; cover: string; genre: string;
   subGenres: string[]; vibes: string[]; spice: string; ageRange: string; releaseDate: string;
-  representation: string; formats: string; seriesNumber?: number | null;
+  representation: string; formats: string; exclusive?: boolean; seriesNumber?: number | null;
 };
 type BookDetail = Book & {
   description: string; pageCount?: number | null; wordCount?: number | null; seriesName?: string | null;
@@ -60,7 +61,7 @@ type BookDetail = Book & {
 };
 type Author = { id: string; name: string; genres: string[]; image: string };
 
-type Screen = { view: View; page?: { title: string; url: string }; book?: Book; address?: {handle?:string;token?:string} };
+type Screen = { view: View; discoverMode?: DiscoverMode; page?: { title: string; url: string }; book?: Book; address?: {handle?:string;token?:string} };
 type Visit = Screen & { id: number; top: number; sheetTop: number; rows: number[] };
 const screenNames: Record<View, string> = {
   home: "Home", trending: "Trending", search: "Search", discover: "Discover",
@@ -236,7 +237,7 @@ function toBook(row: RawBook): Book {
     title: row.Title || "Untitled", cover: coverUrl(row.CoverImagePath), genre: row.Genre || "Book",
     subGenres: list(row.Sub_Genres), vibes: list(row.Vibes), spice: row.Spice_Level || "",
     ageRange: row.Age_Range || "", releaseDate: row["Release/Expected_Release_Date"] || "",
-    representation: row.Representation || "", formats: row.Available_Formats || "", seriesNumber: seriesPosition(row.Series_Number),
+    representation: row.Representation || "", formats: row.Available_Formats || "", exclusive: ["true", "yes"].includes(String(row.BLK_Shelf_Exclusive).trim().toLowerCase()), seriesNumber: seriesPosition(row.Series_Number),
   };
 }
 function toDetail(row: RawBook): BookDetail {
@@ -401,7 +402,7 @@ function BookCard({ book, status, favorite, onOpen, onQuickSave, onStatusChange,
       </button>
       {rank ? <span className="rank-badge">#{rank}</span> : null}
       <div className="cover-shell"><img src={book.cover} alt={`${book.title} cover`} loading="lazy" onError={(event) => { event.currentTarget.src = DEFAULT_COVER; }} /><button type="button" className="book-share-control" aria-label={`Share ${book.title}`} title="Share book" onClick={event=>{event.stopPropagation();void shareBook(book);}}><Share2 size={17} aria-hidden="true"/></button></div>
-      <div className="book-copy"><p className="book-genre">{book.genre}</p><h3><button type="button" className="book-title-open" data-book-open={book.id} style={{minHeight: 24}} aria-label={`${book.title} by ${book.author}, view book details`} onClick={event => { event.stopPropagation(); onOpen(book); }}>{book.title}</button></h3><p className="book-author">{book.author}</p></div>
+      <div className="book-copy"><p className="book-genre">{book.exclusive ? "BLK Shelf Exclusive" : book.genre}</p><h3><button type="button" className="book-title-open" data-book-open={book.id} style={{minHeight: 24}} aria-label={`${book.title} by ${book.author}, view book details`} onClick={event => { event.stopPropagation(); onOpen(book); }}>{book.title}</button></h3><p className="book-author">{book.author}</p></div>
       <div className="card-shelf-control" onClick={(event) => event.stopPropagation()}><ShelfPicker title={book.title} status={status} onChange={(value) => onStatusChange(book, value)} /></div>
     </article>
   );
@@ -795,6 +796,7 @@ export default function BlkShelfApp() {
   }, [authors, featuredAuthorIds]);
   const rankedBooks = useMemo(() => matchRankings(rankings, books), [books, rankings]);
   const freshBooks = useMemo(() => [...books].filter((book) => dateValue(book.releaseDate)).sort((a, b) => Math.abs((dateValue(a.releaseDate)?.getTime() || 0) - Date.now()) - Math.abs((dateValue(b.releaseDate)?.getTime() || 0) - Date.now())).slice(0, 12), [books]);
+  const exclusiveBooks = useMemo(() => books.filter(book => book.exclusive), [books]);
   const searchResults = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return books.filter((book) => {
@@ -806,7 +808,7 @@ export default function BlkShelfApp() {
   const authorReleases = useMemo(() => upcomingAuthorBooks(books, authorPreferences.authorIds, shelf, authorPreferences.dismissedBookIds), [books, authorPreferences, shelf]);
   const shelfCounts = useMemo(() => ["Want to Read", "Reading", "Finished", "Favorites"].map((status) => ({ status: status as ShelfStatus, count: status === "Favorites" ? favorites.length : Object.values(shelf).filter((value) => value === status).length })), [shelf, favorites]);
   function applyShelfData(data: ShelfData) { setShelf(data.shelf); setFavorites(data.favorites); }
-  function openDiscover() { setView("discover"); }
+  function openDiscover(mode: DiscoverMode = "all") { visit({ view: "discover", discoverMode: mode }); }
 
   function openAuth(mode: "login" | "signup" = "signup", action: PendingShelfAction | null = null, purpose: "reader" | "author" = "reader") {
     setAuthPurpose(purpose);
@@ -1070,6 +1072,11 @@ export default function BlkShelfApp() {
         <SectionHeading eyebrow="New & upcoming" title="Fresh from the shelf" action={{ label: "Discover", onClick: () => openDiscover() }} />
         {renderBookRow(freshBooks)}
       </section>
+      <section className="content-section" aria-label="BLK Shelf Exclusives">
+        <SectionHeading eyebrow="Direct from the authors" title="BLK Shelf Exclusives" action={{ label: "See all", onClick: () => openDiscover("exclusives") }} />
+        <p style={{marginBottom:12}}>Available only on the authors’ websites.</p>
+        {loading ? <LoadingShelf /> : loadError ? <p role="status">Exclusives couldn’t load. <button type="button" className="embedded-back" onClick={() => setContentRevision(value => value + 1)}>Try again</button></p> : exclusiveBooks.length ? renderBookRow(exclusiveBooks) : <p role="status">No BLK Shelf Exclusives are available yet.</p>}
+      </section>
       <section className="content-section author-section">
         <SectionHeading eyebrow="Featured authors" title="Meet the writers behind the stories" />
         <div className="author-row">{loading ? [0, 1, 2, 3].map((item) => <Skeleton className="author-skeleton" key={item} />) : featuredAuthors.map((author) => <div className="author-card-with-heart" key={author.id}><button type="button" className="author-card" onClick={() => openEmbeddedPage(author.name, `/mirror/author.html?id=${encodeURIComponent(author.id)}&source=app`)}><img src={author.image} alt={author.name} loading="lazy" onError={(event) => { event.currentTarget.src = DEFAULT_AUTHOR; }} /><div><h3>{author.name}</h3><p>{author.genres.slice(0, 2).join(" • ") || "Featured author"}</p></div></button>{authorHeart(author.id, author.name, true)}</div>)}</div>
@@ -1077,13 +1084,13 @@ export default function BlkShelfApp() {
     </>;
   }
 
-  function discoverScreen(id: number) {
-    const discoverMode = discoverModes[id] ?? "all";
+  function discoverScreen(id: number, initialMode: DiscoverMode = "all") {
+    const discoverMode = discoverModes[id] ?? initialMode;
     function setDiscoverMode(mode: DiscoverMode) {
       setDiscoverModes(modes => ({ ...modes, [id]: mode }));
     }
-    const labels: Record<DiscoverMode, string> = { all: "All books", trending: "Trending", new: "New releases", upcoming: "Upcoming" };
-    const ranking: Record<DiscoverMode, string> = { all: "", trending: "trending", new: "new-releases", upcoming: "upcoming-releases" };
+    const labels: Record<DiscoverMode, string> = { all: "All books", trending: "Trending", new: "New releases", upcoming: "Upcoming", exclusives: "BLK Shelf Exclusives" };
+    const ranking: Record<DiscoverMode, string> = { all: "", trending: "trending", new: "new-releases", upcoming: "upcoming-releases", exclusives: "exclusives" };
     const url = `/mirror/library.html?view=discover${ranking[discoverMode] ? `&ranking=${ranking[discoverMode]}` : ""}`;
     return <section className="discover-library-screen">
       <div className="filter-chips discover-quick-filters" role="group" aria-label="Discovery shortcuts">{(Object.keys(labels) as DiscoverMode[]).map((mode) => <button type="button" key={mode} className={discoverMode === mode ? "active" : ""} aria-pressed={discoverMode === mode} onClick={() => setDiscoverMode(mode)}>{labels[mode]}</button>)}</div>
@@ -1200,7 +1207,7 @@ export default function BlkShelfApp() {
     switch (item.view) {
       case "home": return homeScreen();
       case "trending": return trendingScreen();
-      case "discover": return discoverScreen(item.id);
+      case "discover": return discoverScreen(item.id, item.discoverMode);
       case "search": return searchScreen();
       case "authors": return embeddedScreen("Author Directory", "/mirror/author-directory.html");
       case "events": return embeddedScreen("Events", "/mirror/events.html");
