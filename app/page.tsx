@@ -1214,7 +1214,7 @@ export default function BlkShelfApp() {
       case "webpage": {
         if (!item.page) return null;
         const authorId = item.page.url.includes("/mirror/author.html?") ? new URLSearchParams(item.page.url.split("?")[1]).get("id") : null;
-        if (authorId) return <AuthorShelf key={authorId+item.page.url} initialDraft={new URL(item.page.url,PUBLIC_APP_ORIGIN).searchParams.get("draft")==="1"} authorId={authorId} title={item.page.title} image={authors.find(a=>a.id===authorId)?.image} published={embeddedScreen(item.page.title,item.page.url)} session={readerSession} onLogin={()=>openAuth("login")}/>;
+        if (authorId) return <AuthorShelf key={authorId+item.page.url} initialDraft={new URL(item.page.url,PUBLIC_APP_ORIGIN).searchParams.get("draft")==="1"} authorId={authorId} title={item.page.title} image={authors.find(a=>a.id===authorId)?.image} published={embeddedScreen(item.page.title,item.page.url)} session={readerSession} onLogin={()=>openAuth("login")} onBook={item=>openBook(books.find(b=>b.id===item.bookId)||toBook({Book_ID:item.bookId,Author_ID:authorId,Author_Name:authors.find(a=>a.id===authorId)?.name,Title:item.title,CoverImagePath:item.coverPath||undefined}))}/>;
         return embeddedScreen(item.page.title,item.page.url);
       }
     }
