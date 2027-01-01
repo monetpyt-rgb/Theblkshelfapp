@@ -4,6 +4,23 @@ export type FormRow=Record<string,any>;
 export const retailerKeys=["website","amazon","barnes_noble","bookfunnel","kobo","apple_books","other"] as const;
 export const profileLinkKeys=["website","amazon","instagram","facebook","tiktok","goodreads","substack","other_socials"] as const;
 export const clean=(v:unknown)=>String(v??"").trim();
+export const EXCLUSIVE_RULES = "To qualify, your book must be available only on your own website and no other platform (i.e., Amazon, B&N, Kobo, etc.). You must also promote it as a BLK Shelf Exclusive. Enter your direct book link below.";
+export const isExclusive=(v:unknown)=>["true","yes"].includes(clean(v).toLowerCase());
+function exclusiveHost(value:unknown):string{
+  try{const u=new URL(clean(value));if(["http:","https:"].includes(u.protocol))return u.hostname.replace(/^www\./,"");}catch{}
+  return "";
+}
+export function validateExclusiveRequest(v:FormRow):boolean{
+  if(v.exclusive_requested!==true)return false;
+  const links=v.retailer_links??{},host=exclusiveHost(links.website);
+  if(!host)throw new Error("Enter a direct link to the book on your website to request BLK Shelf Exclusives.");
+  if(["amazon","barnes_noble","bookfunnel","kobo","apple_books"].some(k=>clean(links[k])))throw new Error("Books available on other platforms do not qualify. Choose No for BLK Shelf Exclusives or correct the retailer links.");
+  for(const link of [links.other, selectionList(v.available_formats).includes("Audiobook")?v.audio_link:""]){
+    const domain=exclusiveHost(link);
+    if(clean(link)&&domain!==host&&!domain.endsWith("."+host))throw new Error("For BLK Shelf Exclusives, other links and audiobook links must also point to your website.");
+  }
+  return true;
+}
 export function selectionList(v:unknown):string[]{
   if(Array.isArray(v))return [...new Set(v.map(clean).filter(Boolean))];
   const raw=clean(v);
@@ -38,7 +55,7 @@ export function bookDefaults(b:FormRow):FormRow{
   const contributors=normalizeContributors(b.Contributors);
   const formats=selectionList(b.Available_Formats??b.available_formats);
   if((b.Has_Audiobook===true||clean(b.Has_Audiobook).toLowerCase()==="yes")&&!formats.includes("Audiobook"))formats.push("Audiobook");
-  return {book_id:b.Book_ID,title:b.Title,description:b.Description,release_date:clean(b["Release/Expected_Release_Date"]).slice(0,10),
+  return {book_id:b.Book_ID,exclusive_requested:isExclusive(b.BLK_Shelf_Exclusive),title:b.Title,description:b.Description,release_date:clean(b["Release/Expected_Release_Date"]).slice(0,10),
     primary_genre:b.Genre,sub_genres:selectionList(b.Sub_Genres??b.Subgenres??b.sub_genres),vibes:selectionList(b.Vibes??b.vibes),spice_level:b.Spice_Level,age_range:b.Age_Range,representation:selectionList(b.Representation??b.representation),available_formats:formats,
     word_count:b.Word_Count,page_count:b.Page_Count,series_name:b.Series_Name,series_number:b.Series_Number,book_length_label:b.Book_Length_Label??b.Book_Length??b.book_length_label??"",
     audio_narrators:b.Audiobook_Narrators,audio_link:b.Audiobook_Link,kids_category:b.Kids_Category,co_author_names:contributors.map(x=>x.name).join(", "),original_contributors:contributors,
@@ -54,7 +71,7 @@ export function bookPayload(v:FormRow,original:FormRow={}):FormRow{
   const seriesName=clean(v.series_name),seriesNumber=optInt(v.series_number,"Series number",1);
   if(Boolean(seriesName)!==Boolean(seriesNumber))throw new Error("Enter both the series name and number, or leave both blank.");
   const coAuthors=selectionList(v.co_author_names).map(name=>normalizeContributors(original.original_contributors).find(x=>x.name.toLowerCase()===name.toLowerCase())??{name,author_id:null,matched:false});
-  return {title:need(v.title,"Book title"),description:need(v.description,"Description"),release_date:date,
+  return {exclusive_requested:validateExclusiveRequest(v),title:need(v.title,"Book title"),description:need(v.description,"Description"),release_date:date,
     primary_genre:choose(v.primary_genre,GENRES,"a primary genre",original.primary_genre,true),
     sub_genres:chooseMany(v.sub_genres,SUBGENRES,"subgenres",original.sub_genres,0,3),
     vibes:chooseMany(v.vibes,VIBES,"vibes",original.vibes,1,3),
